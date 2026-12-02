@@ -1,0 +1,137 @@
+export type BookFormat = 'epub' | 'pdf'
+
+/** Metadata read from the book file itself. Never written back to the file. */
+export interface FileMeta {
+  title?: string
+  authors: string[]
+  series?: string
+  seriesIndex?: number
+  tags: string[]
+  description?: string
+  publisher?: string
+  language?: string
+  date?: string
+  isbn?: string
+  pages?: number
+  /** Extension of the cover extracted into the cache, if the file had one. */
+  embeddedCover?: string
+}
+
+/** The user's edits, stored in <vault>/.elibrary/library.json. Undefined = use the file's value. */
+export interface BookEdits {
+  title?: string
+  authors?: string[]
+  series?: string
+  seriesIndex?: number | null
+  tags?: string[]
+  description?: string
+  /** File name of a custom cover in <vault>/.elibrary/covers/ */
+  customCover?: string
+}
+
+export interface BookRecord {
+  addedAt: number
+  edits: BookEdits
+}
+
+export type CoverSource = 'custom' | 'embedded' | 'pdf-page' | 'none'
+
+export type Issue = 'No cover' | 'No author' | 'Title from file name' | 'No series number' | 'Duplicate file'
+
+/** What the renderer sees: file metadata merged with edits. */
+export interface Book {
+  id: string
+  path: string
+  folder: string
+  fileName: string
+  format: BookFormat
+  size: number
+  addedAt: number
+  title: string
+  authors: string[]
+  series?: string
+  seriesIndex?: number
+  tags: string[]
+  description?: string
+  publisher?: string
+  language?: string
+  date?: string
+  isbn?: string
+  pages?: number
+  coverUrl: string | null
+  coverSource: CoverSource
+  issues: Issue[]
+  edited: boolean
+}
+
+export interface VaultInfo {
+  path: string
+  name: string
+  lastOpened: number
+}
+
+export interface ScanProgress {
+  done: number
+  total: number
+  scanning: boolean
+}
+
+export interface LibrarySnapshot {
+  vault: VaultInfo
+  books: Book[]
+  folders: string[]
+}
+
+export interface ImportResult {
+  imported: string[]
+  skipped: { path: string; reason: string; existingId?: string }[]
+}
+
+export interface ExportResult {
+  written: string[]
+  failed: { title: string; reason: string }[]
+  notes: string[]
+  folder: string | null
+}
+
+export type CoverInput = { filePath: string } | { png: Uint8Array }
+
+export interface ElibApi {
+  platform: 'win' | 'mac' | 'linux'
+  window: {
+    setTheme(dark: boolean): void
+  }
+  vaults: {
+    list(): Promise<VaultInfo[]>
+    current(): Promise<VaultInfo | null>
+    open(path: string): Promise<LibrarySnapshot>
+    pickAndOpen(): Promise<LibrarySnapshot | null>
+    forget(path: string): Promise<VaultInfo[]>
+    close(): Promise<void>
+  }
+  library: {
+    snapshot(): Promise<LibrarySnapshot | null>
+    rescan(): Promise<void>
+    onChanged(cb: (snap: LibrarySnapshot) => void): () => void
+    onProgress(cb: (p: ScanProgress) => void): () => void
+  }
+  books: {
+    update(ids: string[], patch: BookEdits): Promise<void>
+    addTags(ids: string[], tags: string[]): Promise<void>
+    resetEdits(id: string): Promise<void>
+    setCover(id: string, input: CoverInput): Promise<void>
+    clearCover(id: string): Promise<void>
+    cachePdfCover(id: string, png: Uint8Array): Promise<void>
+    pickCoverImage(): Promise<string | null>
+    exportToDisk(ids: string[]): Promise<ExportResult | null>
+    openLastExportFolder(): Promise<void>
+    showInFolder(id: string): Promise<void>
+    openExternal(id: string): Promise<void>
+    trash(ids: string[]): Promise<void>
+  }
+  importer: {
+    pickFiles(): Promise<string[]>
+    importPaths(paths: string[], folder?: string): Promise<ImportResult>
+    pathForFile(file: File): string
+  }
+}

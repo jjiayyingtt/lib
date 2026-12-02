@@ -1,0 +1,249 @@
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { Library } from './library'
+import { VaultRegistry } from './vaults'
+import type { BookEdits, CoverInput, LibrarySnapshot, VaultInfo } from '@shared/types'
+
+// Development hooks (ignored unless set): a separate settings folder, a library to open, and a screenshot to take.
+const DEV = {
+  userData: process.env.ELIB_USER_DATA,
+  open: process.env.ELIB_OPEN,
+  snapshot: process.env.ELIB_SNAPSHOT,
+  snapshotDelay: Number(process.env.ELIB_SNAPSHOT_DELAY || 4000),
+  script: process.env.ELIB_SNAPSHOT_SCRIPT
+}
+if (DEV.userData) app.setPath('userData', DEV.userData)
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'elib', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+])
+
+let win: BrowserWindow | null = null
+let registry: VaultRegistry
+let library: Library | null = null
+let vault: VaultInfo | null = null
+let lastExportDir: string | null = null
+let startup: Promise<void> = Promise.resolve()
+
+function send(channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+function snapshot(): LibrarySnapshot | null {
+  if (!library || !vault) return null
+  return { vault, books: library.books(), folders: library.folders() }
+}
+
+function requireLibrary(): Library {
+  if (!library) throw new Error('No library is open')
+  return library
+}
+
+async function openVault(dir: string): Promise<LibrarySnapshot> {
+  const st = await fs.stat(dir)
+  if (!st.isDirectory()) throw new Error('A library must be a folder')
+  library?.close()
+  vault = await registry.touch(dir)
+  const lib = new Library(dir, {
+    changed: () => {
+      if (library === lib) send('library:changed', snapshot())
+    },
+    progress: (p) => {
+      if (library === lib) send('library:progress', p)
+    }
+  })
+  library = lib
+  win?.setTitle(`${vault.name} — eLibrary`)
+  await lib.open()
+  return snapshot()!
+}
+
+function registerIpc(): void {
+  ipcMain.on('window:setTheme', (_e, dark: boolean) => {
+    if (win && process.platform !== 'darwin') win.setTitleBarOverlay(overlayFor(dark))
+  })
+  ipcMain.handle('vaults:list', () => registry.list())
+  ipcMain.handle('vaults:current', async () => {
+    await startup
+    return vault
+  })
+  ipcMain.handle('vaults:open', (_e, dir: string) => openVault(dir))
+  ipcMain.handle('vaults:pickAndOpen', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose a folder for your library',
+      buttonLabel: 'Use this folder',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    return openVault(res.filePaths[0])
+  })
+  ipcMain.handle('vaults:forget', async (_e, dir: string) => {
+    await registry.forget(dir)
+    return registry.list()
+  })
+  ipcMain.handle('vaults:close', async () => {
+    library?.close()
+    library = null
+    vault = null
+    await registry.clearLast()
+    win?.setTitle('eLibrary')
+  })
+
+  ipcMain.handle('library:snapshot', async () => {
+    await startup
+    return snapshot()
+  })
+  ipcMain.handle('library:rescan', () => requireLibrary().scan())
+
+  ipcMain.handle('books:update', (_e, ids: string[], patch: BookEdits) => requireLibrary().update(ids, patch))
+  ipcMain.handle('books:addTags', (_e, ids: string[], tags: string[]) => requireLibrary().addTags(ids, tags))
+  ipcMain.handle('books:resetEdits', (_e, id: string) => requireLibrary().resetEdits(id))
+  ipcMain.handle('books:setCover', (_e, id: string, input: CoverInput) => requireLibrary().setCover(id, input))
+  ipcMain.handle('books:clearCover', (_e, id: string) => requireLibrary().clearCover(id))
+  ipcMain.handle('books:cachePdfCover', (_e, id: string, png: Uint8Array) => requireLibrary().cachePdfCover(id, png))
+  ipcMain.handle('books:pickCoverImage', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Choose a cover image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }]
+    })
+    return res.canceled ? null : res.filePaths[0] || null
+  })
+  ipcMain.handle('books:exportToDisk', async (_e, ids: string[]) => {
+    const lib = requireLibrary()
+    const res = await dialog.showOpenDialog(win!, {
+      title: ids.length === 1 ? 'Save a copy to…' : `Save ${ids.length} copies to…`,
+      buttonLabel: 'Save here',
+      defaultPath: lastExportDir ?? app.getPath('documents'),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const dest = res.filePaths[0]
+    if (path.resolve(dest) === lib.root || path.resolve(dest).startsWith(lib.root + path.sep)) {
+      throw new Error('Choose a folder outside the library, or the copies would be added as new books.')
+    }
+    lastExportDir = dest
+    return lib.exportBooks(ids, dest)
+  })
+  ipcMain.handle('books:openLastExportFolder', async () => {
+    if (lastExportDir) await shell.openPath(lastExportDir)
+  })
+  ipcMain.handle('books:showInFolder', (_e, id: string) => shell.showItemInFolder(requireLibrary().bookPath(id)))
+  ipcMain.handle('books:openExternal', async (_e, id: string) => {
+    const err = await shell.openPath(requireLibrary().bookPath(id))
+    if (err) throw new Error(err)
+  })
+  ipcMain.handle('books:trash', async (_e, ids: string[]) => {
+    const lib = requireLibrary()
+    for (const id of ids) await shell.trashItem(lib.bookPath(id))
+    await lib.scan()
+  })
+
+  ipcMain.handle('importer:pickFiles', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Add books',
+      buttonLabel: 'Add to library',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Books', extensions: ['epub', 'pdf'] }]
+    })
+    return res.canceled ? [] : res.filePaths
+  })
+  ipcMain.handle('importer:importPaths', (_e, paths: string[], folder?: string) => requireLibrary().importFiles(paths, folder))
+}
+
+function registerProtocol(): void {
+  protocol.handle('elib', async (req) => {
+    const url = new URL(req.url)
+    const [, kind, raw] = url.pathname.split('/')
+    const file = url.host === 'vault' && library ? library.resolveAsset(kind, decodeURIComponent(raw || '')) : null
+    if (!file) return new Response('Not found', { status: 404 })
+    try {
+      const res = await net.fetch(pathToFileURL(file).toString())
+      const headers = new Headers(res.headers)
+      headers.set('Access-Control-Allow-Origin', '*')
+      headers.set('Cache-Control', 'no-cache')
+      return new Response(res.body, { status: res.status, headers })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+}
+
+function overlayFor(dark: boolean): Electron.TitleBarOverlayOptions {
+  return { color: '#00000000', symbolColor: dark ? '#EDE7DD' : '#2A2622', height: 52 }
+}
+
+function createWindow(): void {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    title: 'eLibrary',
+    autoHideMenuBar: true,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 20, y: 22 } }
+      : { titleBarOverlay: overlayFor(nativeTheme.shouldUseDarkColors) }),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#24211E' : '#ECE6DC',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+  win.once('ready-to-show', () => win?.show())
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win?.webContents.getURL()) e.preventDefault()
+  })
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void win.loadFile(path.join(__dirname, '../renderer/index.html'))
+  win.on('closed', () => {
+    win = null
+  })
+  if (DEV.snapshot) {
+    win.webContents.on('console-message', (e) => console.log(`[renderer:${e.level}] ${e.message}`))
+    win.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        if (DEV.script) {
+          await win!.webContents.executeJavaScript(DEV.script).catch((e) => console.log('[script error]', e))
+          await new Promise((r) => setTimeout(r, 1500))
+        }
+        const img = await win!.webContents.capturePage()
+        await fs.writeFile(DEV.snapshot!, img.toPNG())
+        app.quit()
+      }, DEV.snapshotDelay)
+    })
+  }
+}
+
+app.whenReady().then(async () => {
+  registry = new VaultRegistry(app.getPath('userData'))
+  await registry.load()
+  registerProtocol()
+  registerIpc()
+  const last = DEV.open || registry.last()
+  startup = last
+    ? openVault(last).then(
+        () => undefined,
+        () => undefined
+      )
+    : Promise.resolve()
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => {
+  library?.close()
+  if (process.platform !== 'darwin') app.quit()
+})

@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# eLibrary
 
-## Getting Started
+A desktop ebook library manager (EPUB and PDF). Works like an Obsidian vault: a library is just a folder.
 
-First, run the development server:
+- **Your files stay yours.** Books are ordinary files in the folder; organise them however you like in Explorer/Finder and the app picks up changes live.
+- **Book files are never modified.** Edits (title, authors, series, tags, description, custom covers) are stored in a hidden `.elibrary/` folder inside the library, the way Calibre keeps them in its own database.
+- **Save to disk** writes copies with your edits embedded (EPUB: everything incl. cover; PDF: title, authors, tags, description).
+- Several libraries can be opened and switched from the name in the top bar.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What's inside `.elibrary/`
+
+| Path | What | Safe to delete? |
+| --- | --- | --- |
+| `library.json` | Your edits and when each book was added | No — this is your data |
+| `covers/` | Custom covers you chose or generated | No |
+| `cache/` | Scan index and extracted covers | Yes, it's rebuilt on the next scan |
+
+Edits are matched to books by content, so renaming or moving a file keeps its edits.
+
+## Develop
+
+```sh
+npm install
+npm run dev        # run with hot reload
+npm test           # format and library tests
+npm run typecheck
+npm run build      # production build into out/
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Dev-only environment variables: `ELIB_OPEN` (open this folder as the library), `ELIB_USER_DATA` (use a separate settings folder), `ELIB_SNAPSHOT` (save a screenshot to this path after `ELIB_SNAPSHOT_DELAY` ms, then quit).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Layout
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/main` — Electron main process: vault registry, folder scanning and watching, EPUB/PDF reading and writing
+- `src/preload` — the small, typed API exposed to the UI
+- `src/renderer` — React UI (semantic zoom library, details panel, Inbox, command palette)
+- `src/shared` — types shared by both sides
