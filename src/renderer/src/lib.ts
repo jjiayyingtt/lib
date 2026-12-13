@@ -206,7 +206,7 @@ export function titleKey(t: string): string {
 export function sortBooks(books: Book[], key: SortKey): Book[] {
   const out = [...books]
   if (key === 'title') out.sort((a, b) => titleKey(a.title).localeCompare(titleKey(b.title)))
-  else if (key === 'added') out.sort((a, b) => b.addedAt - a.addedAt)
+  else if (key === 'added') out.sort((a, b) => b.addedAt - a.addedAt || authorKey(a).localeCompare(authorKey(b)) || titleKey(a.title).localeCompare(titleKey(b.title)))
   else if (key === 'colour') out.sort((a, b) => hueKey(knownColour(a)) - hueKey(knownColour(b)))
   else
     out.sort(

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import type { Book, LibrarySnapshot, ScanProgress } from '@shared/types'
 import { Cover } from './Cover'
+import { Dropdown } from './Dropdown'
+import { WindowButtons } from './WindowButtons'
+import { useDismiss } from './useDismiss'
+import { useLast, usePresence } from './usePresence'
 import { Panel, clampPanel } from './Panel'
 import { Palette, type Command } from './Palette'
 import {
@@ -47,6 +51,10 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const [recent, setRecent] = useState<Set<string>>(new Set())
   const [colourTick, setColourTick] = useState(0)
   const [vaultMenu, setVaultMenu] = useState<{ vaults: { path: string; name: string }[] } | null>(null)
+  const vaultRef = useRef<HTMLDivElement>(null)
+  useDismiss(!!vaultMenu, [vaultRef], () => setVaultMenu(null))
+  const vaultPresence = usePresence(!!vaultMenu)
+  const shownVaultMenu = useLast(vaultMenu)
   const [bulkMode, setBulkMode] = useState<null | 'tag' | 'author' | 'series'>(null)
   const [bulkDraft, setBulkDraft] = useState('')
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -339,6 +347,21 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     [onSwitched, fail]
   )
 
+  // Bottom fade only while there's more below; recheck when the list or window size changes.
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    const update = (): void => {
+      el.classList.toggle('fade-top', el.scrollTop > 4)
+      el.classList.toggle('fade-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [sections, zoom])
+
   /* ---------- gestures: pinch / Ctrl+scroll zoom ---------- */
 
   useEffect(() => {
@@ -458,7 +481,11 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     if (e.button !== 0 || t.closest('[data-book],button,input,select,textarea,a')) return
     const p = toContent(e)
     lasso.current = { ...p, base: e.ctrlKey || e.metaKey || e.shiftKey ? new Set(picked) : new Set(), moved: false }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      /* pointer already released */
+    }
   }
   const onLassoMove = (e: RPointerEvent<HTMLElement>): void => {
     const l = lasso.current
@@ -599,18 +626,16 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
         void importPaths(paths)
       }}
     >
-      <div className="amb" />
 
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div style={{ position: 'relative' }}>
-            <button type="button" className="wordmark" onClick={showVaultMenu} aria-haspopup="menu" aria-expanded={!!vaultMenu}>
-              eLibrary <small>{vault.name}</small>
+      <div className="titlebar">
+        <div className="tb-left" ref={vaultRef}>
+            <button type="button" className="tb-vault" onClick={showVaultMenu} aria-haspopup="menu" aria-expanded={!!vaultMenu} title="Switch library">
+              {vault.name}
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
             </button>
-            {vaultMenu && (
-              <div className="menu" role="menu" style={{ top: 48, left: 0 }}>
-                {vaultMenu.vaults.map((v) => (
+            {vaultPresence.mounted && shownVaultMenu && (
+              <div className={'menu tb-menu' + (vaultPresence.closing ? ' closing' : '')} role="menu">
+                {shownVaultMenu.vaults.map((v) => (
                   <button type="button" role="menuitem" key={v.path} onClick={() => (v.path === vault.path ? setVaultMenu(null) : void switchTo(() => api().vaults.open(v.path)))}>
                     <span>{v.path === vault.path ? '✓ ' : ''}{v.name}</span>
                     <span className="sub">{v.path}</span>
@@ -623,202 +648,248 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
               </div>
             )}
           </div>
-          <button type="button" className="search" onClick={() => setPalOpen(true)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <span>Search books or run a command</span>
-            <span className="kbd">Ctrl K</span>
-          </button>
-          <button type="button" className={'pill' + (inbox ? ' on' : '')} onClick={() => withFlip(() => setInbox(!inbox))} aria-pressed={inbox}>
-            <span className="dot" />Inbox <span style={{ fontVariantNumeric: 'tabular-nums' }}>{issueBooks.length}</span>
-          </button>
-          {folders.length > 0 && (
-            <label className="selectwrap"><span className="sr">Folder</span>
-              <select value={folder} onChange={(e) => withFlip(() => setFolder(e.target.value))}>
-                <option value="">All folders</option>
-                {folders.map((f) => (
-                  <option key={f} value={f}>{f}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="selectwrap"><span className="sr">Sort</span>
-            <select value={sort} onChange={(e) => withFlip(() => { const v = e.target.value as SortKey; setSort(v); savePref('sort', v) })}>
-              <option value="author">Sort: Author</option>
-              <option value="title">Sort: Title</option>
-              <option value="added">Sort: Recently added</option>
-              <option value="colour">Sort: Colour</option>
-            </select>
-          </label>
-          <label className="selectwrap"><span className="sr">Group</span>
-            <select value={group} onChange={(e) => withFlip(() => { const v = e.target.value as GroupKey; setGroup(v); savePref('group', v) })}>
-              <option value="none">Group: None</option>
-              <option value="az">Group: A–Z by author</option>
-              <option value="folder">Group: Folder</option>
-            </select>
-          </label>
-          <button type="button" className="iconbtn" onClick={onToggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'}>
-            {dark ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-            ) : (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
-            )}
-          </button>
-          <button type="button" className="primary" onClick={() => void pickAndImport()}>Add books</button>
-        </div>
-      </header>
-
-      <div className="content">
-        <main
-          ref={mainRef}
-          className={'main' + (mosaic ? ' mosaic' : zoom < 110 ? ' small' : '')}
-          onPointerMove={(e) => {
-            onPointerMove(e)
-            onLassoMove(e)
-          }}
-          onPointerLeave={onPointerLeave}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          <h1 className="sr">{inbox ? 'Inbox' : vault.name}</h1>
-
-          {inbox && issueBooks.length > 0 && (
-            <div className="banner">
-              <span>These books are missing a cover, author, title or series number. Open one to fix it.</span>
-              <button type="button" className="small-btn" style={{ height: 38, padding: '0 16px' }} onClick={() => (openId ? nextIssue() : openDetails(order[0]))}>
-                Review one by one
-              </button>
-            </div>
-          )}
-
-          {books.length === 0 && !progress?.scanning && (
-            <div className="empty">
-              <h2>This library is empty</h2>
-              <p>
-                Drop EPUB or PDF files anywhere in this window, or add them from your computer. They’ll be copied into <strong>{vault.name}</strong>. Books you put in that folder yourself show up here too.
-              </p>
-              <button type="button" className="primary" onClick={() => void pickAndImport()}>Add books</button>
-            </div>
-          )}
-          {inbox && issueBooks.length === 0 && books.length > 0 && (
-            <div className="empty">
-              <h2>Nothing needs attention</h2>
-              <p>Every book has a cover, an author and a proper title.</p>
-              <button type="button" className="primary" onClick={() => withFlip(() => setInbox(false))}>Back to the library</button>
-            </div>
-          )}
-
-          {sections.map((sec) => {
-            const side = mosaic && group !== 'none' && sort !== 'colour' && sec.key !== '__recent'
-            const head = sec.key === '__recent' || (group !== 'none' && sort !== 'colour')
-            return (
-              <section className={'section' + (side ? ' side' : '')} key={sec.key}>
-                {head && (
-                  <h2 className="section-head">
-                    {sec.label}
-                    {!side && <small>{sec.books.length}</small>}
-                  </h2>
-                )}
-                <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${zoom}px, 1fr))`, gap: `${gapY}px ${gapX}px` }}>
-                  {sec.books.map((b) => (
-                    <Tile
-                      key={b.id + b.path}
-                      book={b}
-                      open={b.id === openId}
-                      picked={picked.has(b.id)}
-                      isNew={sec.key === '__recent'}
-                      showFlag={b.issues.length > 0 && (inbox || zoom >= 80)}
-                      showTitle={showTitle}
-                      showAuthor={showAuthor}
-                      showMeta={showMeta}
-                      center={center}
-                      onClick={onTileClick}
-                      onColour={onColour}
-                    />
-                  ))}
-                </div>
-              </section>
-            )
-          })}
-          {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
-        </main>
-
-        {openBook && (
-          <Panel
-            width={panelWidth}
-            onResize={(w, done) => {
-              setPanelWidth(w)
-              if (done) savePref('panelWidth', w)
-            }}
-            book={openBook}
-            books={books}
-            inboxMode={inbox}
-            onOpenBook={(id) => setOpenId(id)}
-            onClose={() => openDetails(null)}
-            onNext={nextIssue}
-            onExport={exportBooks}
-            onTrash={trash}
-            notify={notify}
-          />
-        )}
+        <WindowButtons />
       </div>
+      <div className="workspace">
+        <div className="amb" />
+        <header className="topbar">
+          <div className="topbar-inner">
+            <button type="button" className="iconbtn addbtn" onClick={() => void pickAndImport()} aria-label="Add books" title="Add books">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
+            <button type="button" className="iconbtn" onClick={onToggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'}>
+              {dark ? (
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+              ) : (
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+              )}
+            </button>
+            <button type="button" className="search" onClick={() => setPalOpen(true)}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              <span>Search books or run a command</span>
+              <span className="kbd">Ctrl K</span>
+            </button>
+            {(issueBooks.length > 0 || inbox) && (
+              <button
+                type="button"
+                className={'iconbtn inboxbtn' + (inbox ? ' on' : '')}
+                onClick={() => withFlip(() => setInbox(!inbox))}
+                aria-pressed={inbox}
+                aria-label={`Inbox, ${issueBooks.length} book${issueBooks.length === 1 ? '' : 's'} need attention`}
+                title={inbox ? 'Back to the whole library' : `Inbox · ${issueBooks.length} need attention`}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 13.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4.5" />
+                  <path d="M4 13.5l2.2-7.1A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.4l2.2 7.1" />
+                  <path d="M4 13.5h4.5l1 2h5l1-2H20" />
+                </svg>
+                {issueBooks.length > 0 && <span className="badge-dot" aria-hidden="true" />}
+              </button>
+            )}
+            {folders.length > 0 && (
+              <Dropdown
+                name="Folder"
+                heading="Show books in"
+                value={folder}
+                display={folder ? folder.split('/').pop() : 'All'}
+                options={[
+                  { value: '', label: 'All folders', count: books.length },
+                  ...folders.map((f) => ({
+                    value: f,
+                    label: f.split('/').pop() || f,
+                    depth: f.split('/').length,
+                    count: books.filter((b) => b.folder === f || b.folder.startsWith(f + '/')).length
+                  }))
+                ]}
+                onChange={(v) => withFlip(() => setFolder(v))}
+              />
+            )}
+            <Dropdown<SortKey>
+              name="Sort"
+              heading="Sort books by"
+              value={sort}
+              options={[
+                { value: 'author', label: 'Author', hint: 'Last name, then series order' },
+                { value: 'title', label: 'Title', hint: 'Ignoring “The” and “A”' },
+                { value: 'added', label: 'Recently added', hint: 'Newest first' },
+                { value: 'colour', label: 'Colour', hint: 'By cover colour' }
+              ]}
+              onChange={(v) => withFlip(() => { setSort(v); savePref('sort', v) })}
+            />
+            <Dropdown<GroupKey>
+              name="Group"
+              heading="Group books"
+              value={group}
+              align="right"
+              options={[
+                { value: 'none', label: 'None', hint: 'One continuous grid' },
+                { value: 'az', label: 'A–Z by author', hint: 'Letter headings' },
+                { value: 'folder', label: 'Folder', hint: 'One section per folder' }
+              ]}
+              onChange={(v) => withFlip(() => { setGroup(v); savePref('group', v) })}
+            />
+          </div>
+        </header>
 
-      <div className="dock" style={openBook ? { left: `calc(50% - ${panelWidth / 2}px)`, maxWidth: `calc(100% - ${panelWidth + 56}px)` } : undefined}>
-        {toasts.map((t) => (
-          <div key={t.id} className={'toast' + (t.error ? ' err' : '')} role="status">
-            <span>{t.text}</span>
-            {t.action && (
-              <button type="button" onClick={() => { t.action!.run(); setToasts((x) => x.filter((y) => y.id !== t.id)) }}>{t.action.label}</button>
+        <div className="content">
+          <main
+            ref={mainRef}
+            className={'main' + (mosaic ? ' mosaic' : zoom < 110 ? ' small' : '')}
+            onPointerMove={(e) => {
+              onPointerMove(e)
+              onLassoMove(e)
+            }}
+            onPointerLeave={onPointerLeave}
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          onScroll={(e) => {
+            // Fade the edges only where there is more to scroll to.
+            const el = e.currentTarget
+            el.classList.toggle('fade-top', el.scrollTop > 4)
+            el.classList.toggle('fade-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 4)
+          }}
+          >
+            <h1 className="sr">{inbox ? 'Inbox' : vault.name}</h1>
+
+            {inbox && issueBooks.length > 0 && (
+              <div className="banner">
+                <span>These books are missing a cover, author, title or series number. Open one to fix it.</span>
+                <button type="button" className="small-btn" style={{ height: 38, padding: '0 16px' }} onClick={() => (openId ? nextIssue() : openDetails(order[0]))}>
+                  Review one by one
+                </button>
+              </div>
             )}
-          </div>
-        ))}
-        {picked.size > 0 && (
-          <div className="bulk" role="toolbar" aria-label="Selected books">
-            <span style={{ fontWeight: 500, marginRight: 8 }}>{picked.size} selected</span>
-            {bulkMode ? (
-              <>
-                <label className="sr" htmlFor="bulkin">{bulkMode === 'tag' ? 'Tags to add' : bulkMode === 'author' ? 'Author' : 'Series'}</label>
-                <input
-                  id="bulkin"
-                  autoFocus
-                  value={bulkDraft}
-                  placeholder={bulkMode === 'tag' ? 'Tags, separated by commas' : bulkMode === 'author' ? 'Author (use & for several)' : 'Series name (empty clears it)'}
-                  onChange={(e) => setBulkDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void applyBulk()
-                    if (e.key === 'Escape') {
-                      e.stopPropagation()
-                      setBulkMode(null)
-                    }
-                  }}
-                />
-                <button type="button" onClick={() => void applyBulk()}>Apply</button>
-                <button type="button" onClick={() => setBulkMode(null)}>Cancel</button>
-              </>
-            ) : (
-              <>
-                <button type="button" onClick={() => { setBulkDraft(''); setBulkMode('tag') }}>Add tag</button>
-                <button type="button" onClick={() => { setBulkDraft(''); setBulkMode('author') }}>Set author</button>
-                <button type="button" onClick={() => { setBulkDraft(''); setBulkMode('series') }}>Set series</button>
-                <button type="button" onClick={() => void exportBooks([...picked])}>Save to disk</button>
-                <button type="button" onClick={() => void trash([...picked])}>Move to {TRASH_NAME}</button>
-                <button type="button" aria-label="Clear selection" onClick={() => setPicked(new Set())} style={{ width: 34, padding: 0 }}>✕</button>
-              </>
+
+            {books.length === 0 && !progress?.scanning && (
+              <div className="empty">
+                <h2>This library is empty</h2>
+                <p>
+                  Drop EPUB or PDF files anywhere in this window, or add them from your computer. They’ll be copied into <strong>{vault.name}</strong>. Books you put in that folder yourself show up here too.
+                </p>
+                <button type="button" className="primary" onClick={() => void pickAndImport()}>Add books</button>
+              </div>
             )}
-          </div>
-        )}
-        <div className="dockbar">
-          <span className="stats">{stats}</span>
-          <span className="sep" />
-          <button type="button" className="zb" aria-label="Zoom out" onClick={() => setZoom(zoom / 1.25)}>−</button>
-          <label style={{ display: 'flex', alignItems: 'center', padding: '0 4px' }}>
+            {inbox && issueBooks.length === 0 && books.length > 0 && (
+              <div className="empty">
+                <h2>Nothing needs attention</h2>
+                <p>Every book has a cover, an author and a proper title.</p>
+                <button type="button" className="primary" onClick={() => withFlip(() => setInbox(false))}>Back to the library</button>
+              </div>
+            )}
+
+            {sections.map((sec) => {
+              const side = mosaic && group !== 'none' && sort !== 'colour' && sec.key !== '__recent'
+              const head = sec.key === '__recent' || (group !== 'none' && sort !== 'colour')
+              return (
+                <section className={'section' + (side ? ' side' : '')} key={sec.key}>
+                  {head && (
+                    <h2 className="section-head">
+                      {sec.label}
+                      {!side && <small>{sec.books.length}</small>}
+                    </h2>
+                  )}
+                  <div className="grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${zoom}px, 1fr))`, gap: `${gapY}px ${gapX}px` }}>
+                    {sec.books.map((b) => (
+                      <Tile
+                        key={b.id + b.path}
+                        book={b}
+                        open={b.id === openId}
+                        picked={picked.has(b.id)}
+                        isNew={sec.key === '__recent'}
+                        showFlag={b.issues.length > 0 && (inbox || zoom >= 80)}
+                        showTitle={showTitle}
+                        showAuthor={showAuthor}
+                        showMeta={showMeta}
+                        center={center}
+                        onClick={onTileClick}
+                        onColour={onColour}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )
+            })}
+            {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
+          </main>
+
+          {openBook && (
+            <Panel
+              width={panelWidth}
+              onResize={(w, done) => {
+                setPanelWidth(w)
+                if (done) savePref('panelWidth', w)
+              }}
+              book={openBook}
+              books={books}
+              inboxMode={inbox}
+              onOpenBook={(id) => setOpenId(id)}
+              onClose={() => openDetails(null)}
+              onNext={nextIssue}
+              onExport={exportBooks}
+              onTrash={trash}
+              notify={notify}
+            />
+          )}
+        </div>
+        <div className="dock" style={openBook ? { left: `calc(50% - ${panelWidth / 2}px)`, maxWidth: `calc(100% - ${panelWidth + 56}px)` } : undefined}>
+          {toasts.map((t) => (
+            <div key={t.id} className={'toast' + (t.error ? ' err' : '')} role="status">
+              <span>{t.text}</span>
+              {t.action && (
+                <button type="button" onClick={() => { t.action!.run(); setToasts((x) => x.filter((y) => y.id !== t.id)) }}>{t.action.label}</button>
+              )}
+            </div>
+          ))}
+          {picked.size > 0 && (
+            <div className="bulk" role="toolbar" aria-label="Selected books">
+              <span className="bulk-count"><b>{picked.size}</b>selected</span>
+              {bulkMode ? (
+                <>
+                  <label className="sr" htmlFor="bulkin">{bulkMode === 'tag' ? 'Tags to add' : bulkMode === 'author' ? 'Author' : 'Series'}</label>
+                  <input
+                    id="bulkin"
+                    autoFocus
+                    value={bulkDraft}
+                    placeholder={bulkMode === 'tag' ? 'Tags, separated by commas' : bulkMode === 'author' ? 'Author (use & for several)' : 'Series name (empty clears it)'}
+                    onChange={(e) => setBulkDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void applyBulk()
+                      if (e.key === 'Escape') {
+                        e.stopPropagation()
+                        setBulkMode(null)
+                      }
+                    }}
+                  />
+                  <button type="button" onClick={() => void applyBulk()}>Apply</button>
+                  <button type="button" onClick={() => setBulkMode(null)}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => { setBulkDraft(''); setBulkMode('tag') }}>Add tag</button>
+                  <button type="button" onClick={() => { setBulkDraft(''); setBulkMode('author') }}>Set author</button>
+                  <button type="button" onClick={() => { setBulkDraft(''); setBulkMode('series') }}>Set series</button>
+                  <button type="button" onClick={() => void exportBooks([...picked])}>Save to disk</button>
+                  <button type="button" className="danger" onClick={() => void trash([...picked])}>Move to {TRASH_NAME}</button>
+                  <button type="button" aria-label="Clear selection" onClick={() => setPicked(new Set())} style={{ width: 34, padding: 0 }}>✕</button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      <footer className="statusbar">
+        <span className="sb-stats" role="status">{stats}</span>
+        <div className="sb-zoom">
+          <button type="button" className="sb-btn" aria-label="Zoom out" onClick={() => setZoom(zoom / 1.25)}>−</button>
+          <label className="sb-range">
             <span className="sr">Zoom</span>
             <input type="range" min={MIN_ZOOM} max={MAX_ZOOM} value={Math.round(zoom)} onChange={(e) => setZoom(Number(e.target.value))} />
           </label>
-          <button type="button" className="zb" aria-label="Zoom in" onClick={() => setZoom(zoom * 1.25)}>+</button>
-          <span className="lvl">{levelName}</span>
+          <button type="button" className="sb-btn" aria-label="Zoom in" onClick={() => setZoom(zoom * 1.25)}>+</button>
+          <span className="sb-level">{levelName}</span>
         </div>
-      </div>
+      </footer>
 
       {palOpen && <Palette commands={commands} books={books} onOpenBook={(id) => (openId ? setOpenId(id) : openDetails(id))} onClose={() => setPalOpen(false)} />}
       {dragging && <div className="dropzone">Drop to add to {folder || vault.name}</div>}
@@ -846,7 +917,7 @@ function Tile({ book: b, open, picked, isNew, showFlag, showTitle, showAuthor, s
     .filter(Boolean)
     .join(' · ')
   return (
-    <button type="button" className={cls} data-book={b.id} title={`${b.title} — ${b.authors.join(', ') || 'Unknown author'}`} onClick={(e) => onClick(e, b.id)} aria-pressed={picked}>
+    <button type="button" className={cls} data-book={b.id} title={showAuthor ? undefined : `${b.title} — ${b.authors.join(', ') || 'Unknown author'}`} onClick={(e) => onClick(e, b.id)} aria-pressed={picked}>
       <Cover book={b} showFlag={showFlag} onColour={onColour} />
       {showTitle && (
         <div className="caption">

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { LibrarySnapshot } from '@shared/types'
 import { LibraryView } from './LibraryView'
 import { VaultPicker } from './VaultPicker'
+import { WindowButtons } from './WindowButtons'
+import { Tooltips } from './Tooltips'
 import { api, loadPref, savePref } from './lib'
 
 type ThemeChoice = 'light' | 'dark' | null
@@ -50,19 +52,26 @@ export function App() {
   if (snap === null) {
     return (
       <div className={'app ' + (dark ? 't-dark' : 't-light')}>
-        <div className="dragstrip" />
+        <div className="titlebar">
+          <div className="tb-left" />
+          <WindowButtons />
+        </div>
         <VaultPicker onOpened={setSnap} />
+        <Tooltips />
       </div>
     )
   }
   return (
-    <LibraryView
-      key={snap.vault.path}
-      snap={snap}
-      dark={dark}
-      onToggleTheme={toggleTheme}
-      onClosed={() => setSnap(null)}
-      onSwitched={setSnap}
-    />
+    <>
+      <LibraryView
+        key={snap.vault.path}
+        snap={snap}
+        dark={dark}
+        onToggleTheme={toggleTheme}
+        onClosed={() => setSnap(null)}
+        onSwitched={setSnap}
+      />
+      <Tooltips />
+    </>
   )
 }

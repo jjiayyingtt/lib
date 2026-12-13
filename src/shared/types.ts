@@ -100,6 +100,11 @@ export interface ElibApi {
   platform: 'win' | 'mac' | 'linux'
   window: {
     setTheme(dark: boolean): void
+    minimize(): void
+    toggleMaximize(): void
+    close(): void
+    isMaximized(): Promise<boolean>
+    onMaximized(cb: (maximized: boolean) => void): () => void
   }
   vaults: {
     list(): Promise<VaultInfo[]>

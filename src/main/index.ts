@@ -62,8 +62,16 @@ async function openVault(dir: string): Promise<LibrarySnapshot> {
 
 function registerIpc(): void {
   ipcMain.on('window:setTheme', (_e, dark: boolean) => {
-    if (win && process.platform !== 'darwin') win.setTitleBarOverlay(overlayFor(dark))
+    win?.setBackgroundColor(dark ? '#24211E' : '#ECE6DC')
   })
+  ipcMain.on('window:minimize', () => win?.minimize())
+  ipcMain.on('window:toggleMaximize', () => {
+    if (!win) return
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  })
+  ipcMain.on('window:close', () => win?.close())
+  ipcMain.handle('window:isMaximized', () => win?.isMaximized() ?? false)
   ipcMain.handle('vaults:list', () => registry.list())
   ipcMain.handle('vaults:current', async () => {
     await startup
@@ -171,10 +179,6 @@ function registerProtocol(): void {
   })
 }
 
-function overlayFor(dark: boolean): Electron.TitleBarOverlayOptions {
-  return { color: '#00000000', symbolColor: dark ? '#EDE7DD' : '#2A2622', height: 52 }
-}
-
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1440,
@@ -185,9 +189,7 @@ function createWindow(): void {
     title: 'eLibrary',
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
-    ...(process.platform === 'darwin'
-      ? { trafficLightPosition: { x: 20, y: 22 } }
-      : { titleBarOverlay: overlayFor(nativeTheme.shouldUseDarkColors) }),
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 8 } } : {}),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#24211E' : '#ECE6DC',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -197,6 +199,8 @@ function createWindow(): void {
     }
   })
   win.once('ready-to-show', () => win?.show())
+  // Folder watching can miss changes (notably in OneDrive folders); re-check when the app comes back into focus.
+  win.on('focus', () => library?.scheduleRescan(300))
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
@@ -206,6 +210,8 @@ function createWindow(): void {
   })
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(path.join(__dirname, '../renderer/index.html'))
+  win.on('maximize', () => send('window:maximized', true))
+  win.on('unmaximize', () => send('window:maximized', false))
   win.on('closed', () => {
     win = null
   })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtemp, mkdir, readFile, rename, rm, writeFile, readdir } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile, readdir, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import JSZip from 'jszip'
@@ -112,6 +112,28 @@ describe('Library (vault)', () => {
     const inVault = (await readdir(vault)).find((f) => f.endsWith('.epub'))!
     const vaultMeta = await readEpub(new Uint8Array(await readFile(path.join(vault, inVault))))
     expect(vaultMeta.meta.authors).toEqual([])
+    lib.close()
+  })
+
+  it('re-reads a book that was unreadable on the last scan, even if its timestamp is unchanged', async () => {
+    const vault = await tempDir()
+    const file = path.join(vault, 'Fahrenheit 451.epub')
+    // Caught mid-copy: the file exists but isn't a complete EPUB yet.
+    const full = await epub('Fahrenheit 451', 'Ray Bradbury')
+    await writeFile(file, full.slice(0, 40))
+    const st = await stat(file)
+    const lib = new Library(vault, quietEvents())
+    await lib.open()
+    expect(lib.books()).toHaveLength(1)
+    expect(lib.books()[0].authors).toEqual([])
+
+    // The copy finishes; keep the same timestamp to mimic tools that preserve it.
+    await writeFile(file, full)
+    await utimes(file, st.atime, st.mtime)
+    await lib.scan()
+    const b = lib.books()[0]
+    expect(b.title).toBe('Fahrenheit 451')
+    expect(b.authors).toEqual(['Ray Bradbury'])
     lib.close()
   })
 })

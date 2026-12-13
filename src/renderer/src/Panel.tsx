@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useDismiss } from './useDismiss'
+import { useLast, usePresence } from './usePresence'
 import type { Book, BookEdits } from '@shared/types'
 import { Cover } from './Cover'
 import { api, coverStyleFor, drawCoverPng, formatSize, joinAuthors, renderPdfPage, splitAuthors, TRASH_NAME } from './lib'
@@ -124,6 +126,9 @@ function Editable(props: {
 export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext, onOpenBook, onExport, onTrash, notify }: Props) {
   const [busy, setBusy] = useState(false)
   const [menu, setMenu] = useState(false)
+  const barRef = useRef<HTMLDivElement>(null)
+  useDismiss(menu, [barRef], () => setMenu(false))
+  const menuPresence = usePresence(menu)
   const [more, setMore] = useState(false)
   const [tagDraft, setTagDraft] = useState('')
   const [pageDraft, setPageDraft] = useState<string | null>(null)
@@ -137,7 +142,12 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
   const [replaceId, setReplaceId] = useState<string | null>(null)
   const [slotMenu, setSlotMenu] = useState<{ id: string; n: number | null; x: number; y: number; up: boolean } | null>(null)
   const [numDraft, setNumDraft] = useState<string | null>(null)
+  const slotPresence = usePresence(!!slotMenu)
+  const shownSlot = useLast(slotMenu)
   const [gapPos, setGapPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxH: number; up: boolean } | null>(null)
+  const gapPresence = usePresence(gapPick !== null)
+  const shownGapPick = useLast(gapPick)
+  const shownGapPos = useLast(gapPos)
 
   // The picker floats above everything (including the footer), placed under the strip, or above it if there's no room.
   useLayoutEffect(() => {
@@ -249,8 +259,8 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
       const t = e.target as HTMLElement
       if (!t.closest('.gappick') && !t.closest('.mini.gap')) setGapPick(null)
     }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
   }, [gapPick])
 
   /** Library books that could fill a gap: not already in this series; same author first. */
@@ -334,11 +344,11 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
       if (!t.closest('.slotmenu') && !t.closest('.mini-more')) setSlotMenu(null)
     }
     const onScroll = (): void => setSlotMenu(null)
-    document.addEventListener('mousedown', onDown)
+    document.addEventListener('pointerdown', onDown, true)
     const scroller = stripRef.current?.closest('.p2-scroll')
     scroller?.addEventListener('scroll', onScroll)
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerdown', onDown, true)
       scroller?.removeEventListener('scroll', onScroll)
     }
   }, [slotMenu])
@@ -593,22 +603,22 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                     )
                   )}
                 </div>
-                {gapPick !== null && gapPos && createPortal(
+                {gapPresence.mounted && shownGapPos && shownGapPick !== null && createPortal(
                   <div
-                    className={'gappick floating' + (gapPos.up ? ' up' : '')}
+                    className={'gappick floating' + (shownGapPos.up ? ' up' : '') + (gapPresence.closing ? ' closing' : '')}
                     role="dialog"
-                    aria-label={`Choose book ${gapPick} of ${book.series}`}
+                    aria-label={`Choose book ${shownGapPick} of ${book.series}`}
                     style={{
-                      '--caret': `${((strip.slots.findIndex((x) => Number(x.label) === gapPick) + 0.5) / 6) * 100}%`,
-                      left: gapPos.left,
-                      width: gapPos.width,
-                      top: gapPos.top,
-                      bottom: gapPos.bottom,
-                      maxHeight: gapPos.maxH
+                      '--caret': `${((strip.slots.findIndex((x) => Number(x.label) === shownGapPick) + 0.5) / 6) * 100}%`,
+                      left: shownGapPos.left,
+                      width: shownGapPos.width,
+                      top: shownGapPos.top,
+                      bottom: shownGapPos.bottom,
+                      maxHeight: shownGapPos.maxH
                     } as React.CSSProperties}
                   >
                     <div className="gappick-head">
-                      <span>{replaceId ? `Replace book ${gapPick} of ${book.series}` : `Book ${gapPick} of ${book.series}`}</span>
+                      <span>{replaceId ? `Replace book ${shownGapPick} of ${book.series}` : `Book ${shownGapPick} of ${book.series}`}</span>
                       <button type="button" className="linkbtn" onClick={() => { setGapPick(null); setReplaceId(null) }}>Cancel</button>
                     </div>
                     <input
@@ -622,12 +632,12 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                           e.stopPropagation()
                           setGapPick(null)
                         }
-                        if (e.key === 'Enter' && gapMatches[0]) void assignToSeries(gapMatches[0].id, gapPick)
+                        if (e.key === 'Enter' && gapMatches[0]) void assignToSeries(gapMatches[0].id, shownGapPick)
                       }}
                     />
                     <div className="gappick-list">
                       {gapMatches.map((b) => (
-                        <button type="button" key={b.id} className="gappick-item" onClick={() => void assignToSeries(b.id, gapPick)}>
+                        <button type="button" key={b.id} className="gappick-item" onClick={() => void assignToSeries(b.id, shownGapPick)}>
                           <span className="gappick-cover"><Cover book={b} /></span>
                           <span className="gappick-text">
                             <span className="gappick-title">{b.title}</span>
@@ -635,9 +645,9 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                           </span>
                         </button>
                       ))}
-                      {gapMatches.length === 0 && <div className="gappick-empty">No other books match</div>}
+                      {gapMatches.length === 0 && !gapPresence.closing && <div className="gappick-empty">No other books match</div>}
                     </div>
-                    <button type="button" className="gappick-file" disabled={busy} onClick={() => { const n = gapPick; setGapPick(null); void addToSeries(n) }}>
+                    <button type="button" className="gappick-file" disabled={busy} onClick={() => { const n = shownGapPick; setGapPick(null); void addToSeries(n) }}>
                       Add a file from your computer…
                     </button>
                   </div>,
@@ -645,11 +655,11 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                 )}
               </section>
             )}
-            {strip && slotMenu && createPortal(
+            {strip && slotPresence.mounted && shownSlot && createPortal(
               <div
-                className={'menu slotmenu' + (slotMenu.up ? ' up' : '')}
+                className={'menu slotmenu' + (shownSlot.up ? ' up' : '') + (slotPresence.closing ? ' closing' : '')}
                 role="menu"
-                style={{ position: 'fixed', left: slotMenu.x, top: slotMenu.up ? undefined : slotMenu.y, bottom: slotMenu.up ? window.innerHeight - slotMenu.y : undefined }}
+                style={{ position: 'fixed', left: shownSlot.x, top: shownSlot.up ? undefined : shownSlot.y, bottom: shownSlot.up ? window.innerHeight - shownSlot.y : undefined }}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     e.stopPropagation()
@@ -657,24 +667,24 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                   }
                 }}
               >
-                <div className="slotmenu-title">{books.find((b) => b.id === slotMenu.id)?.title}</div>
-                {slotMenu.id !== book.id && (
-                  <button type="button" role="menuitem" onClick={() => { const id = slotMenu.id; setSlotMenu(null); onOpenBook(id) }}>Show details</button>
+                <div className="slotmenu-title">{books.find((b) => b.id === shownSlot.id)?.title}</div>
+                {shownSlot.id !== book.id && (
+                  <button type="button" role="menuitem" onClick={() => { const id = shownSlot.id; setSlotMenu(null); onOpenBook(id) }}>Show details</button>
                 )}
                 {numDraft === null ? (
-                  <button type="button" role="menuitem" onClick={() => setNumDraft(slotMenu.n !== null ? String(slotMenu.n) : '')}>
-                    Change number<span className="sub">{slotMenu.n !== null ? `#${slotMenu.n}` : 'none'}</span>
+                  <button type="button" role="menuitem" onClick={() => setNumDraft(shownSlot.n !== null ? String(shownSlot.n) : '')}>
+                    Change number<span className="sub">{shownSlot.n !== null ? `#${shownSlot.n}` : 'none'}</span>
                   </button>
                 ) : (
                   <div className="slotmenu-num">
                     <label className="sr" htmlFor="slotnum">Number in series</label>
-                    <input id="slotnum" autoFocus inputMode="decimal" value={numDraft} onChange={(e) => setNumDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void renumber(slotMenu.id) }} />
-                    <button type="button" className="small-btn" onClick={() => void renumber(slotMenu.id)}>Save</button>
+                    <input id="slotnum" autoFocus inputMode="decimal" value={numDraft} onChange={(e) => setNumDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void renumber(shownSlot.id) }} />
+                    <button type="button" className="small-btn" onClick={() => void renumber(shownSlot.id)}>Save</button>
                   </div>
                 )}
-                <button type="button" role="menuitem" onClick={() => startReplace(slotMenu.id, slotMenu.n)}>Replace with another book…</button>
+                <button type="button" role="menuitem" onClick={() => startReplace(shownSlot.id, shownSlot.n)}>Replace with another book…</button>
                 <hr />
-                <button type="button" role="menuitem" style={{ color: 'var(--danger)' }} onClick={() => void removeFromSeries(slotMenu.id)}>Remove from series</button>
+                <button type="button" role="menuitem" style={{ color: 'var(--danger)' }} onClick={() => void removeFromSeries(shownSlot.id)}>Remove from series</button>
               </div>,
               (document.querySelector('.app') as HTMLElement) ?? document.body
             )}
@@ -739,12 +749,12 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
           </div>
         </div>
 
-        <div className="p2-bar">
+        <div className="p2-bar" ref={barRef}>
           <button type="button" className="primary" style={{ flex: 1, height: 44 }} onClick={() => api().books.openExternal(book.id).catch((e) => notify(String(e.message || e), { error: true }))}>Open</button>
           <button type="button" className="ghost" style={{ flex: 1, height: 44, borderRadius: 12, fontSize: 14 }} onClick={() => onExport([book.id])}>Save to disk</button>
           <button type="button" className="ghost" style={{ width: 44, height: 44, borderRadius: 12, fontSize: 18, padding: 0 }} aria-label="More actions" aria-expanded={menu} onClick={() => setMenu(!menu)}>⋯</button>
-          {menu && (
-            <div className="menu p2-menu" role="menu">
+          {menuPresence.mounted && (
+            <div className={'menu p2-menu' + (menuPresence.closing ? ' closing' : '')} role="menu">
               <button type="button" role="menuitem" onClick={() => { setMenu(false); void api().books.showInFolder(book.id) }}>Show in folder</button>
               {!book.series && <button type="button" role="menuitem" onClick={startSeriesEdit}>Add to a series…</button>}
               {book.edited && (

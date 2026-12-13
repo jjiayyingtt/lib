@@ -141,6 +141,7 @@ export class Library {
   private rescanQueued = false
   private storeWrite: Promise<void> = Promise.resolve()
   private closed = false
+  private retries = 0
 
   constructor(root: string, private events: LibraryEvents) {
     this.root = path.resolve(root)
@@ -223,6 +224,7 @@ export class Library {
     const next: Record<string, IndexEntry> = {}
     let done = 0
     let storeDirty = false
+    let unsettled = 0
     this.events.progress({ done, total: files.length, scanning: true })
 
     await pool(files, 4, async (abs) => {
@@ -230,18 +232,25 @@ export class Library {
       try {
         const st = await fs.stat(abs)
         const prev = this.index.files[rel]
-        if (prev && prev.size === st.size && prev.mtimeMs === st.mtimeMs) {
+        if (prev && prev.size === st.size && prev.mtimeMs === st.mtimeMs && !prev.error) {
           next[rel] = prev
         } else {
           next[rel] = await this.readFile(abs, st.size, st.mtimeMs)
+          if (next[rel].error) unsettled++
         }
         const id = next[rel].id
         if (!this.store.books[id]) {
-          this.store.books[id] = { addedAt: Math.round(st.birthtimeMs || st.mtimeMs), edits: {} }
+          // "Added" means the first time eLibrary saw this book, not the file's creation date
+          // (which Windows keeps when a file is moved, so moved-in books would look old).
+          this.store.books[id] = { addedAt: Date.now(), edits: {} }
           storeDirty = true
         }
       } catch {
-        // File vanished mid-scan or is unreadable; it will be picked up on the next scan.
+        // Locked (e.g. OneDrive still syncing, or still being copied) or vanished mid-scan.
+        // Keep what we knew about it so it doesn't flicker out of the list, and retry shortly.
+        const prev = this.index.files[rel]
+        if (prev) next[rel] = prev
+        unsettled++
       }
       done++
       if (done % 10 === 0 || done === files.length) this.events.progress({ done, total: files.length, scanning: true })
@@ -252,6 +261,15 @@ export class Library {
     if (storeDirty) await this.saveStore()
     this.events.progress({ done: files.length, total: files.length, scanning: false })
     this.events.changed()
+
+    // Files that couldn't be read yet usually settle within seconds (sync or copy finishing),
+    // and no further change event may arrive, so check again with a growing delay.
+    if (unsettled && this.retries < 6) {
+      this.retries++
+      this.scheduleRescan(1500 * 2 ** (this.retries - 1))
+    } else if (!unsettled) {
+      this.retries = 0
+    }
   }
 
   private async readFile(abs: string, size: number, mtimeMs: number): Promise<IndexEntry> {
@@ -269,6 +287,9 @@ export class Library {
         entry.pdfCover = await exists(this.p('cache', 'covers', `${id}.png`))
       }
     } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      // Locked or gone: not a broken book, just not readable yet.
+      if (code === 'EBUSY' || code === 'EPERM' || code === 'EACCES' || code === 'EAGAIN' || code === 'ENOENT') throw err
       entry.error = err instanceof Error ? err.message : String(err)
     }
     return entry

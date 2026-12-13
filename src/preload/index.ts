@@ -10,7 +10,12 @@ function on<T>(channel: string, cb: (payload: T) => void): () => void {
 const api: ElibApi = {
   platform: process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'win' : 'linux',
   window: {
-    setTheme: (dark) => ipcRenderer.send('window:setTheme', dark)
+    setTheme: (dark) => ipcRenderer.send('window:setTheme', dark),
+    minimize: () => ipcRenderer.send('window:minimize'),
+    toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
+    close: () => ipcRenderer.send('window:close'),
+    isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+    onMaximized: (cb) => on<boolean>('window:maximized', cb)
   },
   vaults: {
     list: () => ipcRenderer.invoke('vaults:list'),

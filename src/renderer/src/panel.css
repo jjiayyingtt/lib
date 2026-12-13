@@ -76,14 +76,15 @@ textarea.p2-desc { display: block; resize: vertical; min-height: 120px; }
    The window has no system title bar. The floating bar is the drag handle; its controls opt out.
    Windows/Linux draw the native min/max/close buttons over the top-right corner; macOS puts its
    traffic lights top-left. Space is reserved for them. */
-.topbar { -webkit-app-region: drag; padding-top: 6px; }
-.topbar-inner button, .topbar-inner label, .topbar-inner select, .topbar-inner input, .topbar-inner .menu { -webkit-app-region: no-drag; }
-.os-win .topbar, .os-linux .topbar { padding-right: 150px; }
-.os-mac .topbar { padding-left: 86px; }
-.dragstrip { position: absolute; top: 0; left: 0; right: 0; height: 44px; -webkit-app-region: drag; z-index: 1; }
-.main { padding-top: 92px; }
+/* The window's own title bar: a slim drag strip that hosts the native window buttons.
+   The app's floating top bar is separate and sits below it. */
+.titlebar { position: relative; z-index: 12; flex: none; height: 36px; display: flex; align-items: center; justify-content: center; padding: 0 150px; -webkit-app-region: drag; user-select: none; font-size: 12px; color: var(--muted); }
+.titlebar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.os-mac .titlebar { padding: 0 86px; }
+.topbar { top: 36px; }
+.picker { height: auto; flex: 1; min-height: 0; }
 
-.topbar { padding-top: 4px; }
+.topbar { padding-top: 2px; }
 .topbar-inner { padding: 4px 4px 4px 8px; }
 .main { padding-top: 86px; }
 .panel2 { padding-top: 66px; }
@@ -172,3 +173,153 @@ textarea.p2-desc { display: block; resize: vertical; min-height: 120px; }
 .slotmenu-title { padding: 6px 12px 8px; font-family: "Newsreader Variable", serif; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slotmenu-num { display: flex; gap: 6px; padding: 4px 6px; }
 .slotmenu-num input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--chip); font-size: 13px; }
+
+/* ---------- Custom dropdowns (folder, sort, group) ---------- */
+.dd { position: relative; }
+.dd-btn { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; font-size: 13px; white-space: nowrap; }
+.dd-btn:hover, .dd-btn.open { background: var(--btn); }
+.dd-btn.open { border-color: var(--faint); }
+.dd-name { color: var(--muted); }
+.dd-value { color: var(--ink); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.dd-btn svg { color: var(--muted); transition: transform 0.15s ease; }
+.dd-btn.open svg { transform: rotate(180deg); }
+.dd-panel { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; min-width: 240px; max-width: 320px; padding: 6px; border-radius: 16px; background: var(--panelSolid); border: 1px solid var(--line); box-shadow: 0 24px 60px -16px var(--shadow), 0 2px 8px rgba(0, 0, 0, 0.18); animation: palin 0.14s ease-out both; }
+.dd-panel.right { left: auto; right: 0; }
+.dd-head { padding: 8px 12px 6px; font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.dd-list { display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow-y: auto; }
+.dd-opt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; }
+.dd-opt:hover, .dd-opt:focus-visible { background: var(--btn); outline: none; }
+.dd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dd-label { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd-hint { font-size: 12px; color: var(--muted); }
+.dd-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dd-check { flex: none; color: var(--ink); opacity: 0; }
+.dd-opt.sel .dd-check { opacity: 1; }
+.dd-opt.sel .dd-label { font-weight: 500; }
+
+/* ---------- Title bar v2: thin, transparent, holds the library switcher ---------- */
+.titlebar { height: 30px; justify-content: flex-start; padding: 0 150px 0 12px; }
+.os-mac .titlebar { padding: 0 12px 0 78px; }
+.tb-left { display: flex; align-items: center; gap: 8px; min-width: 0; position: relative; }
+.tb-mark { font-family: 'Newsreader Variable', serif; font-size: 15px; color: var(--ink); letter-spacing: 0.01em; }
+.tb-vault { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 4px; height: 22px; max-width: 280px; padding: 0 6px 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-vault:hover, .tb-vault[aria-expanded="true"] { background: var(--btn); color: var(--ink); }
+.tb-menu { -webkit-app-region: no-drag; top: 26px; left: 0; z-index: 50; }
+.topbar { top: 30px; }
+.tb-vault { margin-left: -4px; }
+
+/* ---------- Window buttons: pebbles that wake up (Windows/Linux) ---------- */
+.titlebar { justify-content: space-between; padding: 0 6px 0 12px; }
+.os-mac .titlebar { padding: 0 12px 0 78px; }
+.pebbles { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; }
+.pebble { width: 12px; height: 12px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--pebble); color: transparent; transition: width 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), height 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, color 0.2s ease, filter 0.15s ease; }
+.pebble svg { opacity: 0; transform: scale(0.4); transition: opacity 0.22s ease, transform 0.22s ease; }
+.pebbles:hover .pebble, .pebbles:focus-within .pebble { width: 18px; height: 18px; color: var(--ink); }
+.pebbles:hover .pebble svg, .pebbles:focus-within .pebble svg { opacity: 1; transform: scale(1); }
+.pebbles:hover .pebble.close, .pebbles:focus-within .pebble.close { background: var(--pebbleClose); color: var(--closeInk); }
+.pebble:hover { filter: brightness(1.12); }
+.pebble:active { filter: brightness(0.92); }
+.t-dark { --pebble: #5e564d; --pebbleClose: #a8604b; --closeInk: #fbf3e8; }
+.t-light { --pebble: #cfc5b6; --pebbleClose: #d49a85; --closeInk: #fff8ef; }
+
+/* ---------- Status bar (bottom edge, like Obsidian) ---------- */
+.statusbar { position: relative; z-index: 9; flex: none; height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 10px 0 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); user-select: none; }
+.sb-stats { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-zoom { display: flex; align-items: center; gap: 2px; flex: none; }
+.sb-btn { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; }
+.sb-btn:hover { background: var(--btn); color: var(--ink); }
+.sb-range { display: flex; align-items: center; padding: 0 4px; }
+.sb-range input { width: 120px; height: 14px; accent-color: var(--muted); }
+.sb-level { min-width: 104px; padding-left: 8px; text-align: right; color: var(--ink); white-space: nowrap; }
+
+/* ---------- Floating bar: now only bulk actions (and toasts) ---------- */
+.dock { bottom: 22px; }
+.main { padding-bottom: 96px; }
+.bulk { padding: 6px 6px 6px 16px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 18px 44px -14px var(--shadow); animation: bulkin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.bulk button { height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font-size: 13px; }
+.bulk button:hover { background: var(--btn); }
+.bulk input { background: var(--chip); color: var(--ink); border: 1px solid var(--line); }
+.bulk .bulk-count { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; padding-right: 12px; border-right: 1px solid var(--line); font-weight: 500; }
+.bulk .bulk-count b { min-width: 22px; height: 22px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--fill); color: var(--fillInk); font-size: 12px; }
+.bulk .danger { color: var(--danger); }
+@keyframes bulkin { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+.dock { bottom: 44px; width: max-content; }
+.bulk { flex-wrap: nowrap; white-space: nowrap; }
+/* Compact, thin zoom slider in the status bar */
+.sb-range input { -webkit-appearance: none; appearance: none; width: 84px; height: 12px; margin: 0; background: transparent; cursor: pointer; }
+.sb-range input::-webkit-slider-runnable-track { height: 2px; border-radius: 999px; background: var(--line); }
+.sb-range input::-webkit-slider-thumb { -webkit-appearance: none; width: 9px; height: 9px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); border: 0; transition: transform 0.15s ease, background-color 0.15s ease; }
+.sb-range input:hover::-webkit-slider-thumb, .sb-range input:focus-visible::-webkit-slider-thumb { transform: scale(1.25); background: var(--ink); }
+.sb-range input:focus-visible { outline: none; }
+.sb-btn { width: 18px; height: 18px; font-size: 12px; }
+.sb-level { min-width: 0; padding-left: 6px; }
+.sb-level { color: var(--muted); }
+/* Optical centring: trim the line box to cap height / baseline so text sits visually centred */
+.sb-stats, .sb-level { line-height: 1; text-box: trim-both cap alphabetic; }
+.sb-btn { display: flex; align-items: center; justify-content: center; line-height: 1; padding-bottom: 1px; }
+.sb-zoom, .statusbar { align-items: center; }
+.sb-stats, .sb-level { padding-top: 4px; padding-bottom: 4px; }
+
+/* ---------- Rounded stage: everything between the title bar and the status bar ---------- */
+.t-dark { --chrome: #1a1816; }
+.t-light { --chrome: #ded6c9; }
+.app { background: var(--chrome); }
+.workspace { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 8px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: radial-gradient(90% 70% at 50% 35%, var(--bg2), var(--bg) 70%), var(--bg); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset; }
+.workspace > .amb { position: absolute; inset: 0; }
+.workspace > .topbar { top: 0; }
+.workspace > .content { flex: 1; min-height: 0; }
+.workspace > .dock { bottom: 16px; }
+.main { padding-top: 78px; padding-bottom: 88px; }
+.panel2 { padding-top: 62px; padding-bottom: 8px; }
+.statusbar { border-top: 0; }
+.workspace > .topbar { padding: 10px 10px 0; }
+.main { padding-top: 84px; }
+.panel2 { padding-top: 72px; padding-right: 10px; }
+/* Books fade out at the top (under the toolbar) and bottom edges instead of being cut off */
+.workspace .main { --fade-top: 84px; --fade-bottom: 72px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent calc(var(--fade-top) - 40px), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, transparent calc(var(--fade-top) - 40px), #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent 100%); }
+/* Scroll fades: only on the side(s) that have more content. */
+.workspace .main { --ft: 0px; --fb: 0px; -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--ta,1)) calc(var(--ft) * 0.5), #000 var(--ft), #000 calc(100% - var(--fb)), rgba(0,0,0,var(--ba,1)) 100%); mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--ta,1)) calc(var(--ft) * 0.5), #000 var(--ft), #000 calc(100% - var(--fb)), rgba(0,0,0,var(--ba,1)) 100%); }
+.workspace .main.fade-top { --ft: 130px; --ta: 0; }
+.workspace .main.fade-bottom { --fb: 90px; --ba: 0; }
+/* Top: books slide under the frosted toolbar and fade out behind it (fade spans the toolbar area). */
+.workspace .main, .workspace .main.fade-top { --ft: 64px; --ta: 0; }
+.workspace .main { -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--ta)) 8px, #000 var(--ft), #000 calc(100% - var(--fb)), rgba(0,0,0,var(--ba,1)) 100%); mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--ta)) 8px, #000 var(--ft), #000 calc(100% - var(--fb)), rgba(0,0,0,var(--ba,1)) 100%); }
+/* ---------- Custom tooltips ---------- */
+.tip { position: fixed; z-index: 200; max-width: 280px; padding: 6px 10px; border-radius: 9px; background: var(--panelSolid); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 28px -10px var(--shadow), 0 1px 3px rgba(0, 0, 0, 0.2); font-size: 12px; line-height: 1.35; pointer-events: none; white-space: normal; overflow-wrap: anywhere; transform: translateX(-50%); animation: tipin 0.14s ease-out both; }
+.tip.above { transform: translate(-50%, -100%); animation-name: tipup; }
+.tip::before { content: ""; position: absolute; left: calc(50% + var(--arrow, 0px)); width: 8px; height: 8px; margin-left: -4px; background: var(--panelSolid); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+.tip.below::before { top: -5px; transform: rotate(45deg); }
+.tip.above::before { bottom: -5px; transform: rotate(225deg); }
+@keyframes tipin { from { opacity: 0; transform: translateX(-50%) translateY(-3px) scale(0.97); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes tipup { from { opacity: 0; transform: translate(-50%, -100%) translateY(3px) scale(0.97); } to { opacity: 1; transform: translate(-50%, -100%); } }
+/* Inbox: icon-only with a corner dot; hidden when nothing needs attention */
+.inboxbtn { position: relative; }
+.inboxbtn.on { background: var(--accentBg); border-color: var(--accentLine); color: var(--ink); }
+.badge-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--panelSolid); animation: dotin 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes dotin { from { transform: scale(0); } to { transform: scale(1); } }
+/* Fainter edge for the content container */
+.t-dark { --edge-faint: rgba(255, 255, 255, 0.045); }
+.t-light { --edge-faint: rgba(42, 38, 34, 0.06); }
+.workspace { border-color: var(--edge-faint); }
+/* ---------- Shorter toolbar ---------- */
+.topbar-inner { padding: 3px; gap: 6px; border-radius: 14px; }
+.topbar-inner .search, .topbar-inner .iconbtn, .topbar-inner .dd-btn { height: 32px; border-radius: 10px; }
+.topbar-inner .iconbtn { width: 32px; }
+.topbar-inner .search { font-size: 13px; padding: 0 10px; }
+.topbar-inner .kbd { font-size: 10px; padding: 0 5px; }
+.topbar-inner .dd-btn { padding: 0 10px; font-size: 12.5px; }
+.badge-dot { top: 5px; right: 5px; width: 7px; height: 7px; }
+.addbtn { background: var(--fill); color: var(--fillInk); border-color: transparent; }
+.addbtn:hover { background: var(--fill); filter: brightness(1.08); }
+.dd-panel { top: calc(100% + 7px); }
+.main { padding-top: 72px; }
+.panel2 { padding-top: 60px; }
+.workspace .main, .workspace .main.fade-top { --ft: 54px; }
+/* While a menu is open, clicks on the title bar must reach the page so they can close it. */
+body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
+
+/* ---------- Exit animation for menus and popovers ---------- */
+@keyframes popout { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes popoutUp { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
+.dd-panel.closing, .menu.closing, .gappick.closing { animation: popout 0.14s ease-in both; pointer-events: none; }
+.slotmenu.up.closing, .gappick.up.closing { animation-name: popoutUp; }
