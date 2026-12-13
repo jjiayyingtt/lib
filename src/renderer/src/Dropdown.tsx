@@ -21,10 +21,13 @@ interface Props<T extends string> {
   /** Text for the button when it differs from the selected option's label. */
   display?: string
   align?: 'left' | 'right'
+  /** Small text-style trigger (for the status bar). */
+  compact?: boolean
+  placement?: 'down' | 'up'
 }
 
 /** A themed replacement for <select>: a pill button that opens a small panel of choices. */
-export function Dropdown<T extends string>({ name, heading, value, options, onChange, display, align = 'left' }: Props<T>) {
+export function Dropdown<T extends string>({ name, heading, value, options, onChange, display, align = 'left', compact = false, placement = 'down' }: Props<T>) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const root = useRef<HTMLDivElement>(null)
@@ -48,7 +51,7 @@ export function Dropdown<T extends string>({ name, heading, value, options, onCh
   }
 
   return (
-    <div className="dd" ref={root}>
+    <div className={'dd' + (compact ? ' compact' : '')} ref={root}>
       <button
         type="button"
         className={'dd-btn' + (open ? ' open' : '')}
@@ -68,7 +71,7 @@ export function Dropdown<T extends string>({ name, heading, value, options, onCh
       </button>
       {presence.mounted && (
         <div
-          className={'dd-panel' + (align === 'right' ? ' right' : '') + (presence.closing ? ' closing' : '')}
+          className={'dd-panel' + (align === 'right' ? ' right' : '') + (placement === 'up' ? ' up' : '') + (presence.closing ? ' closing' : '')}
           role="listbox"
           aria-label={heading}
           ref={list}

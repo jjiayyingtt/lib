@@ -45,6 +45,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const [panelWidth, setPanelWidth] = useState<number>(() => clampPanel(loadPref('panelWidth', 400)))
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [palOpen, setPalOpen] = useState(false)
+  const [palSeed, setPalSeed] = useState('')
   const [toasts, setToasts] = useState<Toast[]>([])
   const [progress, setProgress] = useState<ScanProgress | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -362,6 +363,14 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     return () => ro.disconnect()
   }, [sections, zoom])
 
+  useEffect(() => {
+    if (loadPref('hintSeen', false)) return
+    savePref('hintSeen', true)
+    const t = window.setTimeout(() => notify('Tip: start typing anywhere to search. Press Ctrl O or drop files to add books.', { action: { label: 'Got it', run: () => {} } }), 1200)
+    return () => window.clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   /* ---------- gestures: pinch / Ctrl+scroll zoom ---------- */
 
   useEffect(() => {
@@ -524,7 +533,11 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
       const mod = e.ctrlKey || e.metaKey
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        setPalSeed('')
         setPalOpen(true)
+      } else if (mod && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        void pickAndImport()
       } else if (mod && (e.key === '=' || e.key === '+')) {
         e.preventDefault()
         setZoom(zoomRef.current * 1.25)
@@ -536,6 +549,11 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
         setZoom(150)
       } else if (typing) {
         return
+      } else if (!mod && !e.altKey && e.key.length === 1 && /\S/.test(e.key) && !palOpen) {
+        // Start typing anywhere to search.
+        e.preventDefault()
+        setPalSeed(e.key)
+        setPalOpen(true)
       } else if (e.key === 'Escape') {
         if (vaultMenu) setVaultMenu(null)
         else if (bulkMode) setBulkMode(null)
@@ -550,7 +568,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [setZoom, vaultMenu, bulkMode, picked, openId, openDetails, order, trash])
+  }, [setZoom, vaultMenu, bulkMode, picked, openId, openDetails, order, trash, pickAndImport, palOpen])
 
   /* ---------- drag and drop ---------- */
 
@@ -562,7 +580,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const commands: Command[] = useMemo(() => {
     const sorts: SortKey[] = ['author', 'title', 'added', 'colour']
     return [
-      { label: 'Add books…', hint: 'EPUB or PDF', run: () => void pickAndImport() },
+      { label: 'Add books…', hint: 'Ctrl O', run: () => void pickAndImport() },
       { label: inbox ? 'Show the whole library' : 'Show Inbox', hint: `${issueBooks.length} need attention`, run: () => withFlip(() => setInbox(!inbox)) },
       ...sorts.filter((s) => s !== sort).map((s) => ({ label: `Sort by ${SORT_LABEL[s]}`, hint: 'Sort', run: () => withFlip(() => { setSort(s); savePref('sort', s) }) })),
       ...(['none', 'az', 'folder'] as GroupKey[]).filter((g) => g !== group).map((g) => ({
@@ -595,8 +613,8 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const stats = progress?.scanning
     ? `Reading ${progress.done} of ${progress.total} books…`
     : inbox
-      ? `Inbox · ${issueBooks.length} need attention`
-      : `${inFolder.length} book${inFolder.length === 1 ? '' : 's'}${folder ? ` in ${folder}` : ''} · ${authorsCount} authors · sorted by ${SORT_LABEL[sort]}`
+      ? `${issueBooks.length} need attention`
+      : `${inFolder.length} book${inFolder.length === 1 ? '' : 's'}${folder ? ` in ${folder}` : ''} · ${authorsCount} authors`
 
   return (
     <div
@@ -628,6 +646,9 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     >
 
       <div className="titlebar">
+        <button type="button" className="tb-add" onClick={() => void pickAndImport()} aria-label="Add books" title="Add books · Ctrl O, or drop files anywhere">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
         <div className="tb-left" ref={vaultRef}>
             <button type="button" className="tb-vault" onClick={showVaultMenu} aria-haspopup="menu" aria-expanded={!!vaultMenu} title="Switch library">
               {vault.name}
@@ -644,92 +665,16 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
                 <hr />
                 <button type="button" role="menuitem" onClick={() => void switchTo(() => api().vaults.pickAndOpen())}>Open another folder…</button>
                 <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().library.rescan() }}>Rescan this library</button>
+                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); onToggleTheme() }}>{dark ? 'Switch to light mode' : 'Switch to dark mode'}</button>
                 <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().vaults.close().then(onClosed) }}>Close library</button>
               </div>
             )}
           </div>
+        <span className="tb-spacer" />
         <WindowButtons />
       </div>
       <div className="workspace">
         <div className="amb" />
-        <header className="topbar">
-          <div className="topbar-inner">
-            <button type="button" className="iconbtn addbtn" onClick={() => void pickAndImport()} aria-label="Add books" title="Add books">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-            </button>
-            <button type="button" className="iconbtn" onClick={onToggleTheme} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'}>
-              {dark ? (
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-              ) : (
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
-              )}
-            </button>
-            <button type="button" className="search" onClick={() => setPalOpen(true)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-              <span>Search books or run a command</span>
-              <span className="kbd">Ctrl K</span>
-            </button>
-            {(issueBooks.length > 0 || inbox) && (
-              <button
-                type="button"
-                className={'iconbtn inboxbtn' + (inbox ? ' on' : '')}
-                onClick={() => withFlip(() => setInbox(!inbox))}
-                aria-pressed={inbox}
-                aria-label={`Inbox, ${issueBooks.length} book${issueBooks.length === 1 ? '' : 's'} need attention`}
-                title={inbox ? 'Back to the whole library' : `Inbox · ${issueBooks.length} need attention`}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 13.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4.5" />
-                  <path d="M4 13.5l2.2-7.1A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.4l2.2 7.1" />
-                  <path d="M4 13.5h4.5l1 2h5l1-2H20" />
-                </svg>
-                {issueBooks.length > 0 && <span className="badge-dot" aria-hidden="true" />}
-              </button>
-            )}
-            {folders.length > 0 && (
-              <Dropdown
-                name="Folder"
-                heading="Show books in"
-                value={folder}
-                display={folder ? folder.split('/').pop() : 'All'}
-                options={[
-                  { value: '', label: 'All folders', count: books.length },
-                  ...folders.map((f) => ({
-                    value: f,
-                    label: f.split('/').pop() || f,
-                    depth: f.split('/').length,
-                    count: books.filter((b) => b.folder === f || b.folder.startsWith(f + '/')).length
-                  }))
-                ]}
-                onChange={(v) => withFlip(() => setFolder(v))}
-              />
-            )}
-            <Dropdown<SortKey>
-              name="Sort"
-              heading="Sort books by"
-              value={sort}
-              options={[
-                { value: 'author', label: 'Author', hint: 'Last name, then series order' },
-                { value: 'title', label: 'Title', hint: 'Ignoring “The” and “A”' },
-                { value: 'added', label: 'Recently added', hint: 'Newest first' },
-                { value: 'colour', label: 'Colour', hint: 'By cover colour' }
-              ]}
-              onChange={(v) => withFlip(() => { setSort(v); savePref('sort', v) })}
-            />
-            <Dropdown<GroupKey>
-              name="Group"
-              heading="Group books"
-              value={group}
-              align="right"
-              options={[
-                { value: 'none', label: 'None', hint: 'One continuous grid' },
-                { value: 'az', label: 'A–Z by author', hint: 'Letter headings' },
-                { value: 'folder', label: 'Folder', hint: 'One section per folder' }
-              ]}
-              onChange={(v) => withFlip(() => { setGroup(v); savePref('group', v) })}
-            />
-          </div>
-        </header>
 
         <div className="content">
           <main
@@ -879,19 +824,86 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
         </div>
       </div>
       <footer className="statusbar">
-        <span className="sb-stats" role="status">{stats}</span>
-        <div className="sb-zoom">
-          <button type="button" className="sb-btn" aria-label="Zoom out" onClick={() => setZoom(zoom / 1.25)}>−</button>
-          <label className="sb-range">
-            <span className="sr">Zoom</span>
-            <input type="range" min={MIN_ZOOM} max={MAX_ZOOM} value={Math.round(zoom)} onChange={(e) => setZoom(Number(e.target.value))} />
-          </label>
-          <button type="button" className="sb-btn" aria-label="Zoom in" onClick={() => setZoom(zoom * 1.25)}>+</button>
-          <span className="sb-level">{levelName}</span>
+        <div className="sb-left">
+          {(issueBooks.length > 0 || inbox) && (
+            <button
+              type="button"
+              className={'sb-inbox' + (inbox ? ' on' : '')}
+              onClick={() => withFlip(() => setInbox(!inbox))}
+              aria-pressed={inbox}
+              title={inbox ? 'Back to the whole library' : 'Show the books that need attention'}
+            >
+              <span className="sb-dot" aria-hidden="true" />
+              {inbox ? 'Back to library' : `${issueBooks.length} to fix`}
+            </button>
+          )}
+          <span className="sb-stats" role="status">{stats}</span>
+        </div>
+        <div className="sb-right">
+                {folders.length > 0 && (
+                  <Dropdown
+                    compact
+                    placement="up"
+                    align="right"
+                    name="Folder"
+                    heading="Show books in"
+                    value={folder}
+                    display={folder ? folder.split('/').pop() : 'All'}
+                    options={[
+                      { value: '', label: 'All folders', count: books.length },
+                      ...folders.map((f) => ({
+                        value: f,
+                        label: f.split('/').pop() || f,
+                        depth: f.split('/').length,
+                        count: books.filter((b) => b.folder === f || b.folder.startsWith(f + '/')).length
+                      }))
+                    ]}
+                    onChange={(v) => withFlip(() => setFolder(v))}
+                  />
+                )}
+                <Dropdown<SortKey>
+                  compact
+                  placement="up"
+                  align="right"
+                  name="Sort"
+                  heading="Sort books by"
+                  value={sort}
+                  options={[
+                    { value: 'author', label: 'Author', hint: 'Last name, then series order' },
+                    { value: 'title', label: 'Title', hint: 'Ignoring “The” and “A”' },
+                    { value: 'added', label: 'Recently added', hint: 'Newest first' },
+                    { value: 'colour', label: 'Colour', hint: 'By cover colour' }
+                  ]}
+                  onChange={(v) => withFlip(() => { setSort(v); savePref('sort', v) })}
+                />
+                <Dropdown<GroupKey>
+                  compact
+                  placement="up"
+                  name="Group"
+                  heading="Group books"
+                  value={group}
+                  align="right"
+                  options={[
+                    { value: 'none', label: 'None', hint: 'One continuous grid' },
+                    { value: 'az', label: 'A–Z by author', hint: 'Letter headings' },
+                    { value: 'folder', label: 'Folder', hint: 'One section per folder' }
+                  ]}
+                  onChange={(v) => withFlip(() => { setGroup(v); savePref('group', v) })}
+                />
+          <span className="sb-sep" aria-hidden="true" />
+            <div className="sb-zoom">
+              <button type="button" className="sb-btn" aria-label="Zoom out" onClick={() => setZoom(zoom / 1.25)}>−</button>
+              <label className="sb-range">
+                <span className="sr">Zoom</span>
+                <input type="range" min={MIN_ZOOM} max={MAX_ZOOM} value={Math.round(zoom)} onChange={(e) => setZoom(Number(e.target.value))} />
+              </label>
+              <button type="button" className="sb-btn" aria-label="Zoom in" onClick={() => setZoom(zoom * 1.25)}>+</button>
+              <span className="sb-level">{levelName}</span>
+            </div>
         </div>
       </footer>
 
-      {palOpen && <Palette commands={commands} books={books} onOpenBook={(id) => (openId ? setOpenId(id) : openDetails(id))} onClose={() => setPalOpen(false)} />}
+      {palOpen && <Palette initialQuery={palSeed} commands={commands} books={books} onOpenBook={(id) => (openId ? setOpenId(id) : openDetails(id))} onClose={() => setPalOpen(false)} />}
       {dragging && <div className="dropzone">Drop to add to {folder || vault.name}</div>}
     </div>
   )

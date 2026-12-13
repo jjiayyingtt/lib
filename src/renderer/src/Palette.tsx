@@ -8,14 +8,15 @@ export interface Command {
 }
 
 interface Props {
+  initialQuery?: string
   commands: Command[]
   books: Book[]
   onOpenBook(id: string): void
   onClose(): void
 }
 
-export function Palette({ commands, books, onOpenBook, onClose }: Props) {
-  const [q, setQ] = useState('')
+export function Palette({ initialQuery = '', commands, books, onOpenBook, onClose }: Props) {
+  const [q, setQ] = useState(initialQuery)
   const [idx, setIdx] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])

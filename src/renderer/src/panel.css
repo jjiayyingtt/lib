@@ -323,3 +323,46 @@ body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
 @keyframes popoutUp { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
 .dd-panel.closing, .menu.closing, .gappick.closing { animation: popout 0.14s ease-in both; pointer-events: none; }
 .slotmenu.up.closing, .gappick.up.closing { animation-name: popoutUp; }
+
+/* ---------- No toolbar: the library uses the full height ---------- */
+.main { padding-top: 28px; }
+.panel2 { padding-top: 12px; }
+.p2-resize { top: 12px; }
+.workspace .main, .workspace .main.fade-top { --ft: 0px; --ta: 1; }
+.workspace .main.fade-top { --ft: 56px; --ta: 0; }
+
+/* Status bar: Inbox + stats on the left; view menus + zoom on the right */
+.statusbar { gap: 12px; padding: 0 8px 0 10px; }
+.sb-left, .sb-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sb-left { flex: 1 1 auto; }
+.sb-right { flex: none; }
+.sb-stats { padding-left: 6px; }
+.sb-sep { width: 1px; height: 14px; margin: 0 6px; background: var(--line); }
+.sb-inbox { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font-size: 12px; white-space: nowrap; }
+.sb-inbox:hover { background: var(--accentBg); }
+.sb-inbox.on { background: var(--accentBg); }
+.sb-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* Compact dropdowns (status bar) */
+.dd.compact .dd-btn { height: 22px; padding: 0 6px; gap: 4px; border: 0; border-radius: 6px; font-size: 12px; background: transparent; }
+.dd.compact .dd-btn:hover, .dd.compact .dd-btn.open { background: var(--btn); }
+.dd.compact .dd-value { color: var(--muted); }
+.dd.compact .dd-btn:hover .dd-value, .dd.compact .dd-btn.open .dd-value { color: var(--ink); }
+.dd.compact .dd-btn svg { width: 10px; height: 10px; }
+.dd-panel.up { top: auto; bottom: calc(100% + 8px); }
+.dd-panel.up.closing { animation-name: popoutUp; }
+
+/* Floating add button */
+.fab { position: absolute; bottom: 18px; z-index: 7; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--fill); color: var(--fillInk); box-shadow: 0 12px 28px -10px var(--shadow), 0 2px 6px rgba(0, 0, 0, 0.25); transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), right 0.38s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.fab:hover { transform: scale(1.08) rotate(90deg); }
+.fab:active { transform: scale(0.94); }
+/* Add books lives in the title bar, next to the library switcher */
+.titlebar { justify-content: flex-start; gap: 2px; }
+.tb-spacer { flex: 1; }
+.tb-add { -webkit-app-region: no-drag; width: 24px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
+.tb-add:hover { background: var(--btn); color: var(--ink); }
+.tb-add { margin-left: -4px; margin-right: 2px; }
+.tb-vault { margin-left: 0; }
+/* No visible scrollbars in the library and the details panel (scrolling still works) */
+.main, .p2-scroll { scrollbar-width: none; }
+.main::-webkit-scrollbar, .p2-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
