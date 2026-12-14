@@ -340,6 +340,8 @@ body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
 .sb-sep { width: 1px; height: 14px; margin: 0 6px; background: var(--line); }
 .sb-inbox { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accentInk); font-size: 12px; white-space: nowrap; }
 .sb-inbox:hover { background: var(--accentBg); }
+.sb-update { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--accentBg); color: var(--accentInk); font-size: 12px; white-space: nowrap; }
+.sb-update:hover { background: var(--accentLine); }
 .sb-inbox.on { background: var(--accentBg); }
 .sb-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
@@ -678,7 +680,7 @@ body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
 .titlebar, .tb-vault, .tb-vault * { font-size: 11px; }
 .tb-cmd { font-size: 10.5px; }
 .tb-cmd kbd { font-size: 10px; padding: 0 5px; }
-.statusbar, .statusbar .sb-inbox, .statusbar .sb-stats, .statusbar .dd-btn, .statusbar .dd-btn *, .statusbar .sb-level, .statusbar .sb-btn { font-size: 11px; }
+.statusbar, .statusbar .sb-inbox, .statusbar .sb-update, .statusbar .sb-stats, .statusbar .dd-btn, .statusbar .dd-btn *, .statusbar .sb-level, .statusbar .sb-btn { font-size: 11px; }
 
 /* ---------- Library picker: the whole (compact) window, Obsidian-style ---------- */
 .app-picker { display: flex; flex-direction: column; background: var(--panelSolid); }

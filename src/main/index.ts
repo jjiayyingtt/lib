@@ -1,10 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { cpSync, existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Library } from './library'
 import { VaultRegistry } from './vaults'
-import type { BookEdits, CoverInput, LibrarySnapshot, VaultInfo } from '@shared/types'
+import type { BookEdits, CoverInput, LibrarySnapshot, UpdateState, VaultInfo } from '@shared/types'
 
 // Development hooks (ignored unless set): a separate settings folder, a library to open, and a screenshot to take.
 const DEV = {
@@ -46,6 +47,39 @@ let startup: Promise<void> = Promise.resolve()
 
 function send(channel: string, payload: unknown): void {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload)
+}
+
+// ---------- Updates (GitHub Releases, via electron-updater) ----------
+const RELEASES_URL = 'https://github.com/jjiayyingtt/lib/releases/latest'
+let updateState: UpdateState = { status: 'idle' }
+
+function setUpdateState(state: UpdateState): void {
+  updateState = state
+  send('update:state', state)
+}
+
+/**
+ * The installed app downloads updates in the background and installs them on quit, or at once from
+ * the status bar's Restart button. The portable exe can't replace itself: it only says a version is out.
+ */
+function startUpdates(): void {
+  if (!app.isPackaged) return
+  const portable = Boolean(process.env.PORTABLE_EXECUTABLE_DIR)
+  autoUpdater.autoDownload = !portable
+  autoUpdater.autoInstallOnAppQuit = !portable
+  autoUpdater.on('update-available', (info) =>
+    setUpdateState({ status: portable ? 'available' : 'downloading', version: info.version })
+  )
+  autoUpdater.on('update-downloaded', (info) => setUpdateState({ status: 'ready', version: info.version }))
+  autoUpdater.on('error', (err) => {
+    console.log('[update]', err.message)
+    if (updateState.status === 'downloading') setUpdateState({ status: 'idle' })
+  })
+  const check = (): void => {
+    if (updateState.status === 'idle') autoUpdater.checkForUpdates().catch((err) => console.log('[update]', err.message))
+  }
+  setTimeout(check, 10_000)
+  setInterval(check, 6 * 60 * 60 * 1000)
 }
 
 function snapshot(): LibrarySnapshot | null {
@@ -124,6 +158,11 @@ function registerIpc(): void {
     }
   })
   ipcMain.handle('window:isMaximized', () => win?.isMaximized() ?? false)
+  ipcMain.handle('update:state', () => updateState)
+  ipcMain.on('update:install', () => {
+    if (updateState.status === 'ready') autoUpdater.quitAndInstall(true, true)
+  })
+  ipcMain.on('update:openReleasePage', () => void shell.openExternal(RELEASES_URL))
   ipcMain.handle('vaults:list', async () =>
     Promise.all(
       registry.list().map(async (v) => {
@@ -325,6 +364,7 @@ app.whenReady().then(async () => {
       )
     : Promise.resolve()
   createWindow()
+  startUpdates()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

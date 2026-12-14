@@ -43,6 +43,8 @@ jobs:
           name: Lib-windows
           path: |
             dist/Lib-Setup-*.exe
+            dist/Lib-Setup-*.exe.blockmap
+            dist/latest.yml
             dist/Lib-*-portable.exe
 
       - name: Publish the release
@@ -50,4 +52,5 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/Lib-Setup-*.exe dist/Lib-*-portable.exe --title "Lib $GITHUB_REF_NAME" --generate-notes
+        # latest.yml and the blockmap are what installed copies of Lib read to find and download updates.
+        run: gh release create "$GITHUB_REF_NAME" dist/Lib-Setup-*.exe dist/Lib-Setup-*.exe.blockmap dist/latest.yml dist/Lib-*-portable.exe --title "Lib $GITHUB_REF_NAME" --generate-notes

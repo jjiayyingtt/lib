@@ -9,6 +9,7 @@ import { useDismiss } from './useDismiss'
 import { useLast, usePresence } from './usePresence'
 import { Panel, clampPanel } from './Panel'
 import { Palette, type Command } from './Palette'
+import { UpdateButton } from './UpdateButton'
 import {
   api, glowColour, groupBooks, knownColour, loadPref, renderPdfPage, savePref, sortBooks, splitAuthors, TRASH_NAME,
   type GroupKey, type SortKey
@@ -952,6 +953,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched, o
           <span className="sb-stats" role="status">{stats}</span>
         </div>
         <div className="sb-right">
+          <UpdateButton />
                 <Dropdown<SortKey>
                   compact
                   placement="up"

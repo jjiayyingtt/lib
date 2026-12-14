@@ -98,6 +98,16 @@ export interface ExportResult {
 
 export type CoverInput = { filePath: string } | { png: Uint8Array }
 
+/**
+ * Self-update state. The installed app downloads updates itself (`downloading`, then `ready`);
+ * the portable exe can't replace itself, so it only reports `available`.
+ */
+export type UpdateState =
+  | { status: 'idle' }
+  | { status: 'downloading'; version: string }
+  | { status: 'ready'; version: string }
+  | { status: 'available'; version: string }
+
 export interface LibApi {
   platform: 'win' | 'mac' | 'linux'
   window: {
@@ -148,5 +158,13 @@ export interface LibApi {
     pickFiles(): Promise<string[]>
     importPaths(paths: string[], folder?: string): Promise<ImportResult>
     pathForFile(file: File): string
+  }
+  updates: {
+    state(): Promise<UpdateState>
+    onState(cb: (state: UpdateState) => void): () => void
+    /** Quit, install the downloaded update and reopen Lib. */
+    install(): void
+    /** Open the latest release page (for the portable exe). */
+    openReleasePage(): void
   }
 }

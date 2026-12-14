@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { LibApi, LibrarySnapshot, ScanProgress } from '@shared/types'
+import type { LibApi, LibrarySnapshot, ScanProgress, UpdateState } from '@shared/types'
 
 function on<T>(channel: string, cb: (payload: T) => void): () => void {
   const listener = (_e: unknown, payload: T): void => cb(payload)
@@ -54,6 +54,12 @@ const api: LibApi = {
     pickFiles: () => ipcRenderer.invoke('importer:pickFiles'),
     importPaths: (paths, folder) => ipcRenderer.invoke('importer:importPaths', paths, folder),
     pathForFile: (file) => webUtils.getPathForFile(file)
+  },
+  updates: {
+    state: () => ipcRenderer.invoke('update:state'),
+    onState: (cb) => on<UpdateState>('update:state', cb),
+    install: () => ipcRenderer.send('update:install'),
+    openReleasePage: () => ipcRenderer.send('update:openReleasePage')
   }
 }
 
