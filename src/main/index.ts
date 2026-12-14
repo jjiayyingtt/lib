@@ -60,6 +60,8 @@ async function openVault(dir: string): Promise<LibrarySnapshot> {
   return snapshot()!
 }
 
+const PICKER = { width: 780, height: 500 }
+
 function registerIpc(): void {
   ipcMain.on('window:setTheme', (_e, dark: boolean) => {
     win?.setBackgroundColor(dark ? '#222224' : '#E9E9EB')
@@ -71,8 +73,65 @@ function registerIpc(): void {
     else win.maximize()
   })
   ipcMain.on('window:close', () => win?.close())
+  // The library picker is a small fixed window (like Obsidian's vault switcher); the library is a normal window.
+  let normal: { bounds: Electron.Rectangle; maximized: boolean } | null = null
+  let pickerMode = false
+  ipcMain.on('window:pickerMode', (_e, on: boolean) => {
+    if (!win || on === pickerMode) return
+    pickerMode = on
+    if (on) {
+      normal = { bounds: win.getNormalBounds(), maximized: win.isMaximized() }
+      if (win.isMaximized()) win.unmaximize()
+      if (win.isFullScreen()) win.setFullScreen(false)
+      // Resize first: Windows ignores size changes on a window that's already non-resizable.
+      win.setMinimumSize(PICKER.width, PICKER.height)
+      win.setSize(PICKER.width, PICKER.height)
+      win.center()
+      win.setResizable(false)
+      win.setMaximizable(false)
+    } else {
+      win.setResizable(true)
+      win.setMaximizable(true)
+      win.setMinimumSize(900, 600)
+      if (normal) {
+        win.setBounds(normal.bounds)
+        if (normal.maximized) win.maximize()
+      } else {
+        win.setSize(1440, 920)
+        win.center()
+      }
+    }
+  })
   ipcMain.handle('window:isMaximized', () => win?.isMaximized() ?? false)
-  ipcMain.handle('vaults:list', () => registry.list())
+  ipcMain.handle('vaults:list', async () =>
+    Promise.all(
+      registry.list().map(async (v) => {
+        const ok = await fs.stat(v.path).then((s) => s.isDirectory(), () => false)
+        return ok ? v : { ...v, missing: true }
+      })
+    )
+  )
+  ipcMain.handle('vaults:pickFolder', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Choose where to put the new library', buttonLabel: 'Choose', properties: ['openDirectory', 'createDirectory'] })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+  })
+  ipcMain.handle('vaults:defaultParent', () => app.getPath('documents'))
+  ipcMain.handle('vaults:create', async (_e, parent: string, name: string) => {
+    const clean = String(name ?? '').trim()
+    if (!clean) throw new Error('Give the library a name')
+    if (/[\\/:*?"<>|]/.test(clean) || clean === '.' || clean === '..') throw new Error('A library name can’t contain \\ / : * ? " < > |')
+    const st = await fs.stat(parent).catch(() => null)
+    if (!st?.isDirectory()) throw new Error('That location doesn’t exist any more')
+    const dir = path.join(parent, clean)
+    const existing = await fs.readdir(dir).catch(() => null)
+    if (existing && existing.length) throw new Error(`There’s already a folder called “${clean}” there. Pick another name, or use “Open folder as library”.`)
+    await fs.mkdir(dir, { recursive: true })
+    return openVault(dir)
+  })
+  ipcMain.handle('vaults:reveal', async (_e, p: string) => {
+    const err = await shell.openPath(p)
+    if (err) throw new Error(err)
+  })
   ipcMain.handle('vaults:current', async () => {
     await startup
     return vault

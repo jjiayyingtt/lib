@@ -15,6 +15,7 @@ const api: ElibApi = {
     toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
     close: () => ipcRenderer.send('window:close'),
     isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+    setPickerMode: (on) => ipcRenderer.send('window:pickerMode', on),
     onMaximized: (cb) => on<boolean>('window:maximized', cb)
   },
   vaults: {
@@ -23,6 +24,10 @@ const api: ElibApi = {
     open: (p) => ipcRenderer.invoke('vaults:open', p),
     pickAndOpen: () => ipcRenderer.invoke('vaults:pickAndOpen'),
     forget: (p) => ipcRenderer.invoke('vaults:forget', p),
+    pickFolder: () => ipcRenderer.invoke('vaults:pickFolder'),
+    create: (parent, name) => ipcRenderer.invoke('vaults:create', parent, name),
+    reveal: (p) => ipcRenderer.invoke('vaults:reveal', p),
+    defaultParent: () => ipcRenderer.invoke('vaults:defaultParent'),
     close: () => ipcRenderer.invoke('vaults:close')
   },
   library: {

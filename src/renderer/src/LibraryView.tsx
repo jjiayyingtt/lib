@@ -20,6 +20,7 @@ interface Props {
   onToggleTheme(): void
   onClosed(): void
   onSwitched(s: LibrarySnapshot): void
+  onManage(): void
 }
 
 interface Toast {
@@ -36,7 +37,7 @@ const SORT_LABEL: Record<SortKey, string> = { author: 'author', title: 'title', 
 
 let toastSeq = 0
 
-export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }: Props) {
+export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched, onManage }: Props) {
   const { books, folders, vault } = snap
   const allFolderPaths = useMemo(() => [...folders, ...books.map((b) => b.folder)], [folders, books])
   const folderKids = useMemo(() => folderTree(allFolderPaths).children, [allFolderPaths])
@@ -717,6 +718,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
                 </div>
                 <hr />
                 <button type="button" role="menuitem" onClick={() => void switchTo(() => api().vaults.pickAndOpen())}><span className="mi"><Icon name="folder" />Open another folder…</span></button>
+                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); onManage() }}><span className="mi"><Icon name="library" />Manage libraries…</span></button>
                 <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().library.rescan() }}><span className="mi"><Icon name="rescan" />Rescan this library</span></button>
                 <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); onToggleTheme() }}><span className="mi"><Icon name={dark ? 'sun' : 'moon'} />{dark ? 'Switch to light mode' : 'Switch to dark mode'}</span></button>
                 <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().vaults.close().then(onClosed) }}><span className="mi"><Icon name="close" />Close library</span></button>

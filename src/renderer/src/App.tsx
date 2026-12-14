@@ -29,6 +29,7 @@ function useTheme(): [boolean, () => void] {
 export function App() {
   const [snap, setSnap] = useState<LibrarySnapshot | null | undefined>(undefined)
   const [dark, toggleTheme] = useTheme()
+  const [managing, setManaging] = useState(false)
   useEffect(() => {
     api().window.setTheme(dark)
     document.documentElement.className = 'os-' + api().platform
@@ -48,15 +49,24 @@ export function App() {
     }
   }, [])
 
+  // The window shrinks to the picker whenever it's showing, and goes back to normal for a library.
+  const picking = snap === null || managing
+  useEffect(() => {
+    if (snap !== undefined) api().window.setPickerMode(picking)
+  }, [picking, snap])
+
   if (snap === undefined) return <div className={'app ' + (dark ? 't-dark' : 't-light')} />
-  if (snap === null) {
+  if (picking) {
     return (
-      <div className={'app ' + (dark ? 't-dark' : 't-light')}>
-        <div className="titlebar">
-          <div className="tb-left" />
-          <WindowButtons />
-        </div>
-        <VaultPicker onOpened={setSnap} />
+      <div className={'app app-picker ' + (dark ? 't-dark' : 't-light')}>
+        <VaultPicker
+          currentPath={snap?.vault.path}
+          onClose={snap ? () => setManaging(false) : undefined}
+          onOpened={(s) => {
+            setManaging(false)
+            setSnap(s)
+          }}
+        />
         <Tooltips />
       </div>
     )
@@ -70,6 +80,7 @@ export function App() {
         onToggleTheme={toggleTheme}
         onClosed={() => setSnap(null)}
         onSwitched={setSnap}
+        onManage={() => setManaging(true)}
       />
       <Tooltips />
     </>

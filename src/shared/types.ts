@@ -68,6 +68,8 @@ export interface VaultInfo {
   path: string
   name: string
   lastOpened: number
+  /** Set by vaults.list() when the folder can't be found any more. */
+  missing?: boolean
 }
 
 export interface ScanProgress {
@@ -104,6 +106,8 @@ export interface ElibApi {
     toggleMaximize(): void
     close(): void
     isMaximized(): Promise<boolean>
+    /** Shrink the window to the compact library picker (true) or restore the normal window (false). */
+    setPickerMode(on: boolean): void
     onMaximized(cb: (maximized: boolean) => void): () => void
   }
   vaults: {
@@ -112,6 +116,12 @@ export interface ElibApi {
     open(path: string): Promise<LibrarySnapshot>
     pickAndOpen(): Promise<LibrarySnapshot | null>
     forget(path: string): Promise<VaultInfo[]>
+    /** Ask for a folder (no side effects); null if cancelled. */
+    pickFolder(): Promise<string | null>
+    /** Make a new empty folder `name` inside `parent` and open it as a library. */
+    create(parent: string, name: string): Promise<LibrarySnapshot>
+    reveal(path: string): Promise<void>
+    defaultParent(): Promise<string>
     close(): Promise<void>
   }
   library: {
