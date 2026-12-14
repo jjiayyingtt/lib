@@ -163,8 +163,10 @@ button { cursor: pointer; }
 .bulk button { height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: rgba(127, 127, 127, 0.2); color: inherit; font-size: 13px; }
 .bulk button:hover { background: rgba(127, 127, 127, 0.32); }
 .bulk input { height: 34px; width: 220px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--fillInk); color: var(--ink); }
-.toast { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--panelSolid); border: 1px solid var(--line); box-shadow: 0 14px 40px -10px var(--shadow); font-size: 13px; animation: toastin 0.25s ease-out both; max-width: 640px; }
+.toast { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 14px; background: var(--panelSolid); border: 1px solid var(--line); box-shadow: 0 14px 40px -10px var(--shadow); font-size: 13px; animation: toastin 0.25s ease-out both; max-width: 640px; }
 .toast.err { border-color: var(--danger); }
+/* With an action button, the button's own padding does the work on the right. */
+.toast:has(> button) { padding: 8px 8px 8px 16px; }
 .toast button { height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--btn); font-size: 13px; font-weight: 500; white-space: nowrap; }
 
 /* Inbox banner, empty state, drop overlay, marquee */
