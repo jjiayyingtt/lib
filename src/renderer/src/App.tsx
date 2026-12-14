@@ -4,6 +4,7 @@ import { LibraryView } from './LibraryView'
 import { VaultPicker } from './VaultPicker'
 import { WindowButtons } from './WindowButtons'
 import { Tooltips } from './Tooltips'
+import { Intro } from './Intro'
 import { api, loadPref, savePref } from './lib'
 
 type ThemeChoice = 'light' | 'dark' | null
@@ -49,6 +50,18 @@ export function App() {
     }
   }, [])
 
+  // The introduction: once on the first launch, and again from "Show the introduction" in the command palette.
+  const [intro, setIntro] = useState(() => !loadPref('introDone', false))
+  useEffect(() => {
+    const open = (): void => setIntro(true)
+    window.addEventListener('lib:intro', open)
+    return () => window.removeEventListener('lib:intro', open)
+  }, [])
+  const endIntro = (): void => {
+    setIntro(false)
+    savePref('introDone', true)
+  }
+
   // The window shrinks to the picker whenever it's showing, and goes back to normal for a library.
   const picking = snap === null || managing
   useEffect(() => {
@@ -68,6 +81,7 @@ export function App() {
           }}
         />
         <Tooltips />
+        {intro && <Intro onDone={endIntro} />}
       </div>
     )
   }
@@ -83,6 +97,7 @@ export function App() {
         onManage={() => setManaging(true)}
       />
       <Tooltips />
+      {intro && <Intro onDone={endIntro} />}
     </>
   )
 }
