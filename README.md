@@ -25,6 +25,7 @@ npm run dev        # run with hot reload
 npm test           # format and library tests
 npm run typecheck
 npm run build      # production build into out/
+npm run dist       # Windows installer and portable .exe into dist/
 ```
 
 Dev-only environment variables: `LIB_OPEN` (open this folder as the library), `LIB_USER_DATA` (use a separate settings folder), `LIB_SNAPSHOT` (save a screenshot to this path after `LIB_SNAPSHOT_DELAY` ms, then quit).
@@ -35,3 +36,14 @@ Dev-only environment variables: `LIB_OPEN` (open this folder as the library), `L
 - `src/preload` — the small, typed API exposed to the UI
 - `src/renderer` — React UI (semantic zoom library, details panel, Inbox, command palette)
 - `src/shared` — types shared by both sides
+
+## Release
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) and published on the repo's Releases page with two downloads: `Lib-Setup-<version>.exe` (installer) and `Lib-<version>-portable.exe` (runs without installing).
+
+```sh
+npm version 0.2.0          # bumps package.json, commits, and tags v0.2.0
+git push --follow-tags     # the tag starts the release build
+```
+
+The build fails if the tag and the `package.json` version differ. The .exe files are not code-signed, so Windows SmartScreen warns on first run ("More info" > "Run anyway").

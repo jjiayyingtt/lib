@@ -10,7 +10,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder --publish never"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -25,6 +26,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
@@ -32,5 +34,62 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
+  },
+  "author": "jjiayyingtt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jjiayyingtt/lib.git"
+  },
+  "build": {
+    "appId": "com.jjiayyingtt.lib",
+    "productName": "Lib",
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "out/**",
+      "resources/**",
+      "package.json"
+    ],
+    "win": {
+      "icon": "resources/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Lib-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Lib-${version}-portable.exe"
+    },
+    "mac": {
+      "icon": "resources/icon.png",
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.books"
+    },
+    "linux": {
+      "icon": "resources/icon.png",
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    }
   }
 }
