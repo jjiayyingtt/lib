@@ -3,8 +3,8 @@
   --bg: #24211e; --bg2: #322d28; --ink: #ede7dd; --muted: #ada497; --faint: #857c70;
   --panel: rgba(58, 53, 48, 0.72); --panelSolid: #34302b; --line: rgba(255, 255, 255, 0.09);
   --chip: rgba(255, 255, 255, 0.06); --btn: rgba(255, 255, 255, 0.08); --fill: #ede7dd; --fillInk: #24211e;
-  --shadow: rgba(0, 0, 0, 0.6); --accent: #dda55c; --accentBg: rgba(221, 165, 92, 0.12);
-  --accentLine: rgba(221, 165, 92, 0.35); --okBg: rgba(150, 190, 140, 0.12); --okInk: #c3ddb8;
+  --shadow: rgba(0, 0, 0, 0.6); --accent: #4fc87e; --accentInk: #4fc87e; --accentBg: rgba(79, 200, 126, 0.12);
+  --accentLine: rgba(79, 200, 126, 0.35); --okBg: rgba(150, 190, 140, 0.12); --okInk: #c3ddb8;
   --danger: #e58a7b; --scrim: rgba(18, 16, 14, 0.55); --sel: rgba(237, 231, 221, 0.14);
   color-scheme: dark;
 }
@@ -12,8 +12,8 @@
   --bg: #ece6dc; --bg2: #f7f3ec; --ink: #2a2622; --muted: #5f574e; --faint: #8a8277;
   --panel: rgba(255, 255, 255, 0.66); --panelSolid: #fbf8f3; --line: rgba(42, 38, 34, 0.11);
   --chip: rgba(42, 38, 34, 0.06); --btn: rgba(42, 38, 34, 0.07); --fill: #2a2622; --fillInk: #f7f3ec;
-  --shadow: rgba(70, 52, 34, 0.32); --accent: #94570f; --accentBg: rgba(176, 110, 30, 0.1);
-  --accentLine: rgba(148, 87, 15, 0.35); --okBg: rgba(80, 130, 70, 0.1); --okInk: #3d6b33;
+  --shadow: rgba(70, 52, 34, 0.32); --accent: #00913f; --accentInk: #00783a; --accentBg: rgba(0, 145, 63, 0.1);
+  --accentLine: rgba(0, 145, 63, 0.4); --okBg: rgba(80, 130, 70, 0.1); --okInk: #3d6b33;
   --danger: #a8402f; --scrim: rgba(60, 50, 40, 0.25); --sel: rgba(42, 38, 34, 0.1);
   color-scheme: light;
 }
@@ -100,7 +100,7 @@ button { cursor: pointer; }
 .caption .t.two { font-size: 17px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .caption .a { max-width: 100%; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .caption .m { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
-.caption .i { font-size: 12px; color: var(--accent); }
+.caption .i { font-size: 12px; color: var(--accentInk); }
 .flag { position: absolute; z-index: 3; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); }
 .mosaic .flag, .small .flag { top: 4px; right: 4px; width: 7px; height: 7px; }
 

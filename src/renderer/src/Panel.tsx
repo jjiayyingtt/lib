@@ -745,7 +745,7 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
               allowEmpty
               onSave={(v) => void save({ authors: splitAuthors(v) })}
               startEditing={focusAuthor}
-              empty={<button type="button" className="amberpill" onClick={() => setFocusAuthor((n) => n + 1)}>+ Add author</button>}
+              empty={<button type="button" className="accentpill" onClick={() => setFocusAuthor((n) => n + 1)}>+ Add author</button>}
             />
 
             <section className="p2-sec p2-about">
@@ -870,7 +870,7 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                       {book.seriesIndex !== undefined && <span className="sn-num">· Book {book.seriesIndex}</span>}
                     </button>
                     {issues.has('No series number') ? (
-                      <button type="button" className="amberpill" onClick={startSeriesEdit}>+ Add number</button>
+                      <button type="button" className="accentpill" onClick={startSeriesEdit}>+ Add number</button>
                     ) : strip.gaps ? (
                       <span>{strip.gaps} missing</span>
                     ) : null}
