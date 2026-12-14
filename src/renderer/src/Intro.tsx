@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { api } from './lib'
+import { useTheme } from './App'
 
-// The introduction: four short looping clips of a little Lib, one idea each, under a headline and
-// one quiet line. Shown once, the first time Lib opens, and again from "Show the introduction" in the
-// command palette. Pages move on by themselves after one full play (except the last); the segments
+// The introduction, in its own small window: four short looping clips of a little Lib, one idea each,
+// under a headline and one quiet line. Shown on the first launch, before the library picker, and again
+// from "Show the introduction" in the command palette. Pages move on by themselves after one full play (except the last); the segments
 // show how far the current clip has got. With reduced motion each page shows a still and nothing
 // moves on by itself. The clips use made-up books, so they make sense in an empty library too.
 
 const STAGE_W = 472
 const STAGE_H = 210
-const CARD_W = 560
 
 const mod = api().platform === 'mac' ? '⌘' : 'Ctrl '
 const PAGES = [
@@ -339,10 +338,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
   const scene = useRef<Scene>(freshScene())
   const [, setFrame] = useState(0)
   const [progress, setProgress] = useState(0)
-  const [host, setHost] = useState<HTMLElement | null>(null)
   const last = page === PAGES.length - 1
 
-  useEffect(() => setHost((document.querySelector('.app') as HTMLElement | null) ?? document.body), [])
 
   // Redraw every frame while open: the clips mutate the scene in place.
   useEffect(() => {
@@ -409,17 +406,15 @@ export function Intro({ onDone }: { onDone: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  if (!host) return null
   const sc = scene.current
-  const zoom = Math.min(CARD_W, window.innerWidth - 32) / STAGE_W
+  const zoom = window.innerWidth / STAGE_W
   const fill = (i: number): number => (i < page ? 1 : i > page ? 0 : progress)
   const q = sc.query.toLowerCase()
   const matches = (t: string): boolean => !q || t.toLowerCase().includes(q)
   const shelf = sc.zoomOn ? shelfLayout(sc.z) : null
 
-  return createPortal(
-    <div className="intro-scrim">
-      <div className="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" style={{ width: STAGE_W * zoom }}>
+  return (
+    <div className="intro" role="dialog" aria-labelledby="intro-title">
         <section className="intro-stage" style={{ height: STAGE_H * zoom }} aria-hidden="true">
           <div className="intro-scene" style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${zoom})` }}>
             <div className="i-folder" style={{ opacity: sc.folder * 0.9 }}>
@@ -547,8 +542,20 @@ export function Intro({ onDone }: { onDone: () => void }) {
             </button>
           </div>
         </footer>
-      </div>
-    </div>,
-    host
+    </div>
+  )
+}
+
+/** The introduction's own window (loaded as index.html#intro). Closing it any way ends the introduction. */
+export function IntroWindow() {
+  const [dark] = useTheme()
+  useEffect(() => {
+    document.documentElement.className = 'os-' + api().platform
+    document.title = 'Welcome to Lib'
+  }, [])
+  return (
+    <div className={'app intro-app ' + (dark ? 't-dark' : 't-light')}>
+      <Intro onDone={() => api().intro.close()} />
+    </div>
   )
 }

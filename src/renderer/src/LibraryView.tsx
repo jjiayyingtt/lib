@@ -605,7 +605,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched, o
       { label: dark ? 'Switch to light mode' : 'Switch to dark mode', hint: 'Appearance', icon: dark ? 'sun' : 'moon', run: onToggleTheme },
       { label: 'Rescan library folder', hint: vault.name, icon: 'rescan', run: () => void api().library.rescan() },
       { label: 'Open another library…', hint: 'Choose a folder', icon: 'folder', run: () => void switchTo(() => api().vaults.pickAndOpen()) },
-      { label: 'Show the introduction', hint: 'What Lib can do', icon: 'details', run: () => window.dispatchEvent(new Event('lib:intro')) },
+      { label: 'Show the introduction', hint: 'What Lib can do', icon: 'details', run: () => api().intro.open() },
       { label: 'Close library', hint: 'Back to the library list', icon: 'close', run: () => void api().vaults.close().then(onClosed) }
     ]
   }, [inbox, issueBooks.length, sort, group, order, picked, dark, vault.name, pickAndImport, withFlip, setZoom, exportBooks, onToggleTheme, switchTo, onClosed])

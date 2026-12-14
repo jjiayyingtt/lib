@@ -6,9 +6,10 @@ import '@fontsource-variable/newsreader/opsz-italic.css'
 import './styles.css'
 import './panel.css'
 import { App } from './App'
+import { IntroWindow } from './Intro'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {location.hash === '#intro' ? <IntroWindow /> : <App />}
   </StrictMode>
 )

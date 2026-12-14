@@ -159,6 +159,12 @@ export interface LibApi {
     importPaths(paths: string[], folder?: string): Promise<ImportResult>
     pathForFile(file: File): string
   }
+  intro: {
+    /** Open the introduction in its own window (or bring it forward). */
+    open(): void
+    /** Close the introduction window (from inside it). */
+    close(): void
+  }
   updates: {
     state(): Promise<UpdateState>
     onState(cb: (state: UpdateState) => void): () => void

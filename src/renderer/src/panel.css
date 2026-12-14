@@ -740,10 +740,11 @@ body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
 .vp-winbtns, .vp-winbtns *, .vp-back { -webkit-app-region: no-drag; }
 
 /* ---------- Introduction (first run, and "Show the introduction") ---------- */
-.intro-scrim { position: fixed; inset: 0; z-index: 150; display: flex; align-items: center; justify-content: center; background: var(--scrim); backdrop-filter: blur(3px); animation: introfade 0.22s ease-out both; }
-@keyframes introfade { from { opacity: 0; } }
-.intro { overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--panelSolid); color: var(--ink); box-shadow: 0 40px 90px -30px var(--shadow), 0 2px 8px rgba(0, 0, 0, 0.2); }
-.intro-stage { position: relative; overflow: hidden; background: var(--bg); border-bottom: 1px solid var(--line); }
+.intro-app { height: 100vh; overflow: hidden; }
+.intro { height: 100%; display: flex; flex-direction: column; overflow: hidden; background: var(--panelSolid); color: var(--ink); user-select: none; }
+.intro-footer { margin-top: auto; }
+.intro-stage { position: relative; flex: none; overflow: hidden; background: var(--bg); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+.intro-close, .intro-footer, .intro-footer * { -webkit-app-region: no-drag; }
 .intro-scene { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .intro-close { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: var(--btn); color: var(--muted); }
 .intro-close:hover { color: var(--ink); }

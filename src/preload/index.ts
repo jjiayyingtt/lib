@@ -55,6 +55,10 @@ const api: LibApi = {
     importPaths: (paths, folder) => ipcRenderer.invoke('importer:importPaths', paths, folder),
     pathForFile: (file) => webUtils.getPathForFile(file)
   },
+  intro: {
+    open: () => ipcRenderer.send('intro:open'),
+    close: () => ipcRenderer.send('intro:close')
+  },
   updates: {
     state: () => ipcRenderer.invoke('update:state'),
     onState: (cb) => on<UpdateState>('update:state', cb),

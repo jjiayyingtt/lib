@@ -158,6 +158,8 @@ function registerIpc(): void {
     }
   })
   ipcMain.handle('window:isMaximized', () => win?.isMaximized() ?? false)
+  ipcMain.on('intro:open', () => createIntroWindow())
+  ipcMain.on('intro:close', () => introWin?.close())
   ipcMain.handle('update:state', () => updateState)
   ipcMain.on('update:install', () => {
     if (updateState.status === 'ready') autoUpdater.quitAndInstall(true, true)
@@ -298,6 +300,66 @@ function registerProtocol(): void {
   })
 }
 
+// ---------- The introduction: its own small window ----------
+// First launch: the introduction opens alone; when it closes (Done, Skip, its close button, Esc or
+// Alt+F4) the main window opens, as the library picker unless a library was open before. Replaying it
+// ("Show the introduction") opens the same window beside the main one and leaves the main one alone.
+const INTRO = { width: 560, height: 412 }
+let introWin: BrowserWindow | null = null
+/** Set on a first launch: the main window waits for the introduction to close. */
+let firstRun = false
+const onboardingFile = (): string => path.join(app.getPath('userData'), 'onboarding.json')
+
+async function introSeen(): Promise<boolean> {
+  try {
+    return JSON.parse(await fs.readFile(onboardingFile(), 'utf8')).introDone === true
+  } catch {
+    return false
+  }
+}
+
+function loadRenderer(w: BrowserWindow, hash?: string): void {
+  if (process.env.ELECTRON_RENDERER_URL) void w.loadURL(process.env.ELECTRON_RENDERER_URL + (hash ? '#' + hash : ''))
+  else void w.loadFile(path.join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined)
+}
+
+function createIntroWindow(): void {
+  if (introWin) return introWin.focus()
+  introWin = new BrowserWindow({
+    width: INTRO.width,
+    height: INTRO.height,
+    useContentSize: true,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    frame: false,
+    show: false,
+    title: 'Welcome to Lib',
+    icon: path.join(__dirname, '../../resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#2a2724' : '#fbf8f3',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+  introWin.once('ready-to-show', () => introWin?.show())
+  introWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  introWin.webContents.on('will-navigate', (e) => e.preventDefault())
+  // Closing it any way ends the introduction. On the first run, open the main window before this one
+  // goes, so the app never has zero windows (which would quit it).
+  introWin.on('close', () => {
+    void fs.writeFile(onboardingFile(), JSON.stringify({ introDone: true })).catch(() => undefined)
+    if (firstRun && !win) createWindow()
+    firstRun = false
+  })
+  introWin.on('closed', () => {
+    introWin = null
+  })
+  loadRenderer(introWin, 'intro')
+}
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1440,
@@ -328,8 +390,7 @@ function createWindow(): void {
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win?.webContents.getURL()) e.preventDefault()
   })
-  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else void win.loadFile(path.join(__dirname, '../renderer/index.html'))
+  loadRenderer(win)
   win.on('maximize', () => send('window:maximized', true))
   win.on('unmaximize', () => send('window:maximized', false))
   win.on('closed', () => {
@@ -363,7 +424,12 @@ app.whenReady().then(async () => {
         () => undefined
       )
     : Promise.resolve()
-  createWindow()
+  // A dev run that opens a library or takes a screenshot skips the introduction.
+  if (DEV.open || DEV.snapshot || (await introSeen())) createWindow()
+  else {
+    firstRun = true
+    createIntroWindow()
+  }
   startUpdates()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
