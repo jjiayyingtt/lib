@@ -1,6 +1,6 @@
 # Lib
 
-A desktop ebook library manager (EPUB and PDF). Works like an Obsidian vault: a library is just a folder.
+A desktop ebook library manager (EPUB and PDF).
 
 - **Your files stay yours.** Books are ordinary files in the folder; organise them however you like in Explorer/Finder and the app picks up changes live.
 - **Book files are never modified.** Edits (title, authors, series, tags, description, custom covers) are stored in a hidden `.lib/` folder inside the library, the way Calibre keeps them in its own database.
