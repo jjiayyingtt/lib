@@ -117,7 +117,7 @@ export function VaultPicker({ onOpened, currentPath, onClose }: Props) {
           )}
           <div className="vp-brand">
             <span className="vp-logo"><Icon name="library" size={30} /></span>
-            <h1>eLibrary</h1>
+            <h1>Lib</h1>
           </div>
 
           {creating ? (

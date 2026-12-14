@@ -300,15 +300,15 @@ export async function writeEpub(data: Uint8Array, m: EpubWriteMeta): Promise<Uin
     } else {
       const manifest = els(doc, NS_OPF, 'manifest')[0]
       const item = doc.createElementNS(NS_OPF, 'item') as unknown as XEl
-      const href = `elib-cover.${m.cover.ext}`
-      item.setAttribute('id', 'elib-cover')
+      const href = `lib-cover.${m.cover.ext}`
+      item.setAttribute('id', 'lib-cover')
       item.setAttribute('href', href)
       item.setAttribute('media-type', media)
       if (isEpub3) item.setAttribute('properties', 'cover-image')
       manifest?.appendChild(item)
       zip.file(resolveHref(base, href), m.cover.data)
       removeAll(els(doc, NS_OPF, 'meta').filter((x) => x.getAttribute('name') === 'cover'))
-      addMeta(doc, metadata, { name: 'cover', content: 'elib-cover' })
+      addMeta(doc, metadata, { name: 'cover', content: 'lib-cover' })
     }
   }
 

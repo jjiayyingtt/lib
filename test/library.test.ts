@@ -18,7 +18,7 @@ async function epub(title: string, author?: string): Promise<Uint8Array> {
 
 const dirs: string[] = []
 async function tempDir(): Promise<string> {
-  const d = await mkdtemp(path.join(tmpdir(), 'elib-test-'))
+  const d = await mkdtemp(path.join(tmpdir(), 'lib-test-'))
   dirs.push(d)
   return d
 }
@@ -71,7 +71,7 @@ describe('Library (vault)', () => {
 
     // The book file is byte-for-byte unchanged.
     expect(new Uint8Array(await readFile(path.join(vault, 'moved.epub')))).toEqual(original)
-    const store = JSON.parse(await readFile(path.join(vault, '.elibrary', 'library.json'), 'utf8'))
+    const store = JSON.parse(await readFile(path.join(vault, '.lib', 'library.json'), 'utf8'))
     expect(store.books[dune.id].edits.title).toBe('Dune (edited)')
 
     // A fresh Library instance reads the same edits back from the vault.

@@ -1,15 +1,28 @@
 import * as pdfjs from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import type { Book, ElibApi } from '@shared/types'
+import type { Book, LibApi } from '@shared/types'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 declare global {
   interface Window {
-    elib: ElibApi
+    lib: LibApi
   }
 }
-export const api = (): ElibApi => window.elib
+export const api = (): LibApi => window.lib
+
+// Preferences used to be stored under "elib." keys; move them to "lib." once.
+try {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i)
+    if (!k || !k.startsWith('elib.')) continue
+    const nk = 'lib.' + k.slice(5)
+    if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k) ?? '')
+    localStorage.removeItem(k)
+  }
+} catch {
+  /* storage unavailable */
+}
 
 /* ---------- Generated covers (books without cover art) ---------- */
 
@@ -90,7 +103,7 @@ function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
 /* ---------- PDF covers ---------- */
 
 export async function renderPdfPage(id: string, pageNumber = 1, width = 600): Promise<{ png: Uint8Array; pages: number }> {
-  const task = pdfjs.getDocument({ url: `elib://vault/book/${id}`, disableRange: true, disableStream: true })
+  const task = pdfjs.getDocument({ url: `lib://vault/book/${id}`, disableRange: true, disableStream: true })
   const doc = await task.promise
   try {
     const page = await doc.getPage(Math.min(Math.max(1, pageNumber), doc.numPages))
@@ -113,7 +126,7 @@ export async function renderPdfPage(id: string, pageNumber = 1, width = 600): Pr
 
 const colourCache = new Map<string, string>()
 try {
-  const saved = JSON.parse(localStorage.getItem('elib.colours') || '{}') as Record<string, string>
+  const saved = JSON.parse(localStorage.getItem('lib.colours') || '{}') as Record<string, string>
   for (const [k, v] of Object.entries(saved)) colourCache.set(k, v)
 } catch {
   /* ignore */
@@ -123,7 +136,7 @@ function persistColours(): void {
   window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     try {
-      localStorage.setItem('elib.colours', JSON.stringify(Object.fromEntries(colourCache)))
+      localStorage.setItem('lib.colours', JSON.stringify(Object.fromEntries(colourCache)))
     } catch {
       /* ignore */
     }
@@ -257,7 +270,7 @@ export function splitAuthors(s: string): string[] {
 /** View preferences (zoom, sort, theme…) are per-device conveniences, so localStorage is enough. */
 export function loadPref<T>(key: string, initial: T): T {
   try {
-    const raw = localStorage.getItem('elib.' + key)
+    const raw = localStorage.getItem('lib.' + key)
     if (raw !== null) return JSON.parse(raw) as T
   } catch {
     /* ignore */
@@ -267,7 +280,7 @@ export function loadPref<T>(key: string, initial: T): T {
 
 export function savePref<T>(key: string, value: T): void {
   try {
-    localStorage.setItem('elib.' + key, JSON.stringify(value))
+    localStorage.setItem('lib.' + key, JSON.stringify(value))
   } catch {
     /* ignore */
   }

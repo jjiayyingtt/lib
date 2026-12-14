@@ -1,13 +1,13 @@
-# eLibrary
+# Lib
 
 A desktop ebook library manager (EPUB and PDF). Works like an Obsidian vault: a library is just a folder.
 
 - **Your files stay yours.** Books are ordinary files in the folder; organise them however you like in Explorer/Finder and the app picks up changes live.
-- **Book files are never modified.** Edits (title, authors, series, tags, description, custom covers) are stored in a hidden `.elibrary/` folder inside the library, the way Calibre keeps them in its own database.
+- **Book files are never modified.** Edits (title, authors, series, tags, description, custom covers) are stored in a hidden `.lib/` folder inside the library, the way Calibre keeps them in its own database.
 - **Save to disk** writes copies with your edits embedded (EPUB: everything incl. cover; PDF: title, authors, tags, description).
 - Several libraries can be opened and switched from the name in the top bar.
 
-## What's inside `.elibrary/`
+## What's inside `.lib/`
 
 | Path | What | Safe to delete? |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ npm run typecheck
 npm run build      # production build into out/
 ```
 
-Dev-only environment variables: `ELIB_OPEN` (open this folder as the library), `ELIB_USER_DATA` (use a separate settings folder), `ELIB_SNAPSHOT` (save a screenshot to this path after `ELIB_SNAPSHOT_DELAY` ms, then quit).
+Dev-only environment variables: `LIB_OPEN` (open this folder as the library), `LIB_USER_DATA` (use a separate settings folder), `LIB_SNAPSHOT` (save a screenshot to this path after `LIB_SNAPSHOT_DELAY` ms, then quit).
 
 ## Layout
 

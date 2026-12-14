@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
-import { promises as fs } from 'node:fs'
+import { cpSync, existsSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Library } from './library'
@@ -8,16 +8,33 @@ import type { BookEdits, CoverInput, LibrarySnapshot, VaultInfo } from '@shared/
 
 // Development hooks (ignored unless set): a separate settings folder, a library to open, and a screenshot to take.
 const DEV = {
-  userData: process.env.ELIB_USER_DATA,
-  open: process.env.ELIB_OPEN,
-  snapshot: process.env.ELIB_SNAPSHOT,
-  snapshotDelay: Number(process.env.ELIB_SNAPSHOT_DELAY || 4000),
-  script: process.env.ELIB_SNAPSHOT_SCRIPT
+  userData: process.env.LIB_USER_DATA,
+  open: process.env.LIB_OPEN,
+  snapshot: process.env.LIB_SNAPSHOT,
+  snapshotDelay: Number(process.env.LIB_SNAPSHOT_DELAY || 4000),
+  script: process.env.LIB_SNAPSHOT_SCRIPT
 }
 if (DEV.userData) app.setPath('userData', DEV.userData)
+else migrateOldSettings()
+
+/**
+ * The app used to be called eLibrary, with its settings (library list, preferences) in
+ * AppData/elibrary. Copy them to the new Lib folder once, before Chromium opens it.
+ */
+function migrateOldSettings(): void {
+  try {
+    const now = app.getPath('userData')
+    const old = path.join(app.getPath('appData'), 'elibrary')
+    if (path.resolve(now) === path.resolve(old) || !existsSync(old)) return
+    if (existsSync(path.join(now, 'vaults.json'))) return
+    cpSync(old, now, { recursive: true, force: false, errorOnExist: false })
+  } catch (err) {
+    console.warn('Could not copy settings from the old eLibrary folder:', err)
+  }
+}
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'elib', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
+  { scheme: 'lib', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }
 ])
 
 let win: BrowserWindow | null = null
@@ -44,6 +61,10 @@ function requireLibrary(): Library {
 async function openVault(dir: string): Promise<LibrarySnapshot> {
   const st = await fs.stat(dir)
   if (!st.isDirectory()) throw new Error('A library must be a folder')
+  // Libraries made before the rename keep their edits in .elibrary; move it to .lib once.
+  const oldData = path.join(dir, '.elibrary')
+  const newData = path.join(dir, '.lib')
+  if (existsSync(oldData) && !existsSync(newData)) await fs.rename(oldData, newData).catch((e) => console.warn('Could not rename .elibrary to .lib:', e))
   library?.close()
   vault = await registry.touch(dir)
   const lib = new Library(dir, {
@@ -55,7 +76,7 @@ async function openVault(dir: string): Promise<LibrarySnapshot> {
     }
   })
   library = lib
-  win?.setTitle(`${vault.name} — eLibrary`)
+  win?.setTitle(`${vault.name} — Lib`)
   await lib.open()
   return snapshot()!
 }
@@ -155,7 +176,7 @@ function registerIpc(): void {
     library = null
     vault = null
     await registry.clearLast()
-    win?.setTitle('eLibrary')
+    win?.setTitle('Lib')
   })
 
   ipcMain.handle('library:snapshot', async () => {
@@ -221,7 +242,7 @@ function registerIpc(): void {
 }
 
 function registerProtocol(): void {
-  protocol.handle('elib', async (req) => {
+  protocol.handle('lib', async (req) => {
     const url = new URL(req.url)
     const [, kind, raw] = url.pathname.split('/')
     const file = url.host === 'vault' && library ? library.resolveAsset(kind, decodeURIComponent(raw || '')) : null
@@ -245,7 +266,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    title: 'eLibrary',
+    title: 'Lib',
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 8 } } : {}),

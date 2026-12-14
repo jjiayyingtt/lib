@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { ElibApi, LibrarySnapshot, ScanProgress } from '@shared/types'
+import type { LibApi, LibrarySnapshot, ScanProgress } from '@shared/types'
 
 function on<T>(channel: string, cb: (payload: T) => void): () => void {
   const listener = (_e: unknown, payload: T): void => cb(payload)
@@ -7,7 +7,7 @@ function on<T>(channel: string, cb: (payload: T) => void): () => void {
   return () => ipcRenderer.removeListener(channel, listener)
 }
 
-const api: ElibApi = {
+const api: LibApi = {
   platform: process.platform === 'darwin' ? 'mac' : process.platform === 'win32' ? 'win' : 'linux',
   window: {
     setTheme: (dark) => ipcRenderer.send('window:setTheme', dark),
@@ -57,4 +57,4 @@ const api: ElibApi = {
   }
 }
 
-contextBridge.exposeInMainWorld('elib', api)
+contextBridge.exposeInMainWorld('lib', api)

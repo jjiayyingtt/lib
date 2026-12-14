@@ -18,13 +18,13 @@ import type {
 
 /**
  * A vault is a plain folder. Book files are the source of truth and are never modified.
- * Everything the app adds lives in <vault>/.elibrary/:
+ * Everything the app adds lives in <vault>/.lib/:
  *   library.json      the user's edits and when each book was added (like Calibre's metadata.db)
  *   covers/           custom covers chosen by the user
  *   cache/index.json  scan results, rebuildable at any time
  *   cache/covers/     covers extracted from files or rendered from PDF pages, rebuildable
  */
-export const DATA_DIR = '.elibrary'
+export const DATA_DIR = '.lib'
 const FORMATS: Record<string, BookFormat> = { '.epub': 'epub', '.pdf': 'pdf' }
 const HASH_CHUNK = 64 * 1024
 
@@ -240,7 +240,7 @@ export class Library {
         }
         const id = next[rel].id
         if (!this.store.books[id]) {
-          // "Added" means the first time eLibrary saw this book, not the file's creation date
+          // "Added" means the first time Lib saw this book, not the file's creation date
           // (which Windows keeps when a file is moved, so moved-in books would look old).
           this.store.books[id] = { addedAt: Date.now(), edits: {} }
           storeDirty = true
@@ -346,13 +346,13 @@ export class Library {
     let coverUrl: string | null = null
     if (ed.customCover) {
       coverSource = 'custom'
-      coverUrl = `elib://vault/custom/${encodeURIComponent(ed.customCover)}`
+      coverUrl = `lib://vault/custom/${encodeURIComponent(ed.customCover)}`
     } else if (m.embeddedCover) {
       coverSource = 'embedded'
-      coverUrl = `elib://vault/cache/${e.id}.${m.embeddedCover}`
+      coverUrl = `lib://vault/cache/${e.id}.${m.embeddedCover}`
     } else if (e.pdfCover) {
       coverSource = 'pdf-page'
-      coverUrl = `elib://vault/cache/${e.id}.png`
+      coverUrl = `lib://vault/cache/${e.id}.png`
     }
 
     const issues: Issue[] = []
@@ -459,7 +459,7 @@ export class Library {
     this.events.changed()
   }
 
-  /** Resolve an elib://vault/<kind>/<name> request to a file inside this vault, or null. */
+  /** Resolve an lib://vault/<kind>/<name> request to a file inside this vault, or null. */
   resolveAsset(kind: string, name: string): string | null {
     if (!/^[\w.-]+$/.test(name) || name.includes('..')) return null
     if (kind === 'custom') return this.p('covers', name)

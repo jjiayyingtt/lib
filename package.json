@@ -1,5 +1,6 @@
 {
-  "name": "elibrary",
+  "name": "lib",
+  "productName": "Lib",
   "version": "0.1.0",
   "private": true,
   "description": "A local-first ebook library manager. Libraries are plain folders (vaults).",

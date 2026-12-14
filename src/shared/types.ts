@@ -17,7 +17,7 @@ export interface FileMeta {
   embeddedCover?: string
 }
 
-/** The user's edits, stored in <vault>/.elibrary/library.json. Undefined = use the file's value. */
+/** The user's edits, stored in <vault>/.lib/library.json. Undefined = use the file's value. */
 export interface BookEdits {
   title?: string
   authors?: string[]
@@ -25,7 +25,7 @@ export interface BookEdits {
   seriesIndex?: number | null
   tags?: string[]
   description?: string
-  /** File name of a custom cover in <vault>/.elibrary/covers/ */
+  /** File name of a custom cover in <vault>/.lib/covers/ */
   customCover?: string
 }
 
@@ -98,7 +98,7 @@ export interface ExportResult {
 
 export type CoverInput = { filePath: string } | { png: Uint8Array }
 
-export interface ElibApi {
+export interface LibApi {
   platform: 'win' | 'mac' | 'linux'
   window: {
     setTheme(dark: boolean): void
