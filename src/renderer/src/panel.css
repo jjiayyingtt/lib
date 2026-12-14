@@ -285,7 +285,7 @@ textarea.p2-desc { display: block; resize: vertical; min-height: 120px; }
 .workspace .main, .workspace .main.fade-top { --ft: 64px; --ta: 0; }
 .workspace .main { -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--ta)) 8px, #000 var(--ft), #000 calc(100% - var(--fb)), rgba(0,0,0,var(--ba,1)) 100%); mask-image: linear-gradient(to bottom, rgba(0,0,0,var(--ta)) 8px, #000 var(--ft), #000 calc(100% - var(--fb)), rgba(0,0,0,var(--ba,1)) 100%); }
 /* ---------- Custom tooltips ---------- */
-.tip { position: fixed; z-index: 200; max-width: 280px; padding: 6px 10px; border-radius: 9px; background: var(--panelSolid); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 28px -10px var(--shadow), 0 1px 3px rgba(0, 0, 0, 0.2); font-size: 12px; line-height: 1.35; pointer-events: none; white-space: normal; overflow-wrap: anywhere; transform: translateX(-50%); animation: tipin 0.14s ease-out both; }
+.tip { position: fixed; z-index: 200; width: max-content; max-width: 280px; padding: 6px 10px; border-radius: 9px; background: var(--panelSolid); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 28px -10px var(--shadow), 0 1px 3px rgba(0, 0, 0, 0.2); font-size: 12px; line-height: 1.35; pointer-events: none; white-space: normal; overflow-wrap: anywhere; transform: translateX(-50%); animation: tipin 0.14s ease-out both; }
 .tip.above { transform: translate(-50%, -100%); animation-name: tipup; }
 .tip::before { content: ""; position: absolute; left: calc(50% + var(--arrow, 0px)); width: 8px; height: 8px; margin-left: -4px; background: var(--panelSolid); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
 .tip.below::before { top: -5px; transform: rotate(45deg); }

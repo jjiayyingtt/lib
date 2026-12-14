@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 interface Tip {
@@ -82,13 +82,16 @@ export function Tooltips() {
   // Keep the bubble on screen horizontally.
   const bubble = useRef<HTMLDivElement>(null)
   const [shift, setShift] = useState(0)
-  useEffect(() => {
+  // Measured before paint, and from the unshifted position: the bubble is still drawn with the previous tip's shift.
+  useLayoutEffect(() => {
     const el = bubble.current
     if (!el || !tip) return setShift(0)
     const r = el.getBoundingClientRect()
+    const left = r.left - shift
+    const right = r.right - shift
     const pad = 8
-    if (r.left < pad) setShift(pad - r.left)
-    else if (r.right > window.innerWidth - pad) setShift(window.innerWidth - pad - r.right)
+    if (left < pad) setShift(pad - left)
+    else if (right > window.innerWidth - pad) setShift(window.innerWidth - pad - right)
     else setShift(0)
   }, [tip])
 
