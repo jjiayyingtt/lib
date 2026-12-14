@@ -738,3 +738,18 @@ body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
 .vp-back { z-index: 6; -webkit-app-region: no-drag; top: 40px; }
 /* Only the controls inside the top strip opt out of dragging; marking whole columns no-drag would cancel the strip. */
 .vp-winbtns, .vp-winbtns *, .vp-back { -webkit-app-region: no-drag; }
+
+/* ---------- Onboarding tour ---------- */
+.tour { position: fixed; inset: 0; z-index: 150; }
+.tour-scrim { position: fixed; inset: 0; background: var(--scrim); animation: tipin 0.2s ease-out both; }
+.tour-ring { position: fixed; border-radius: 10px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px var(--scrim); pointer-events: none; transition: left 0.28s ease, top 0.28s ease, width 0.28s ease, height 0.28s ease; }
+.tour-card { position: fixed; box-sizing: border-box; padding: 18px 18px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panelSolid); color: var(--ink); box-shadow: 0 24px 60px -20px var(--shadow), 0 2px 6px rgba(0, 0, 0, 0.18); transition: left 0.28s ease, top 0.28s ease; }
+.tour-count { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accentInk); }
+.tour-card h2 { margin: 6px 0 6px; font-family: 'Newsreader Variable', serif; font-weight: 400; font-size: 22px; line-height: 1.2; }
+.tour-card p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
+.tour-nav { display: flex; gap: 6px; }
+.tour-actions button { height: 30px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--btn); color: var(--ink); font-size: 12px; }
+.tour-actions .tour-skip { padding: 0 4px; background: transparent; color: var(--muted); }
+.tour-actions .tour-skip:hover { color: var(--ink); }
+.tour-actions .tour-next { background: var(--fill); color: var(--fillInk); font-weight: 500; }

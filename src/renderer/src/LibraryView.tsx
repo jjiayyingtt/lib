@@ -10,6 +10,7 @@ import { useLast, usePresence } from './usePresence'
 import { Panel, clampPanel } from './Panel'
 import { Palette, type Command } from './Palette'
 import { UpdateButton } from './UpdateButton'
+import { Tour } from './Tour'
 import {
   api, glowColour, groupBooks, knownColour, loadPref, renderPdfPage, savePref, sortBooks, splitAuthors, TRASH_NAME,
   type GroupKey, type SortKey
@@ -378,22 +379,16 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched, o
     return () => ro.disconnect()
   }, [sections, zoom])
 
+  // First run: a short tour of the main features (replayable from the command palette).
+  const [tourOpen, setTourOpen] = useState(false)
   useEffect(() => {
-    // Keep reminding (up to 5 launches) until the palette has actually been used, or the tip is dismissed.
-    if (loadPref('palUsed', false)) return
-    const shown = loadPref('hintCount', 0)
-    if (shown >= 5) return
-    savePref('hintCount', shown + 1)
-    const key = api().platform === 'mac' ? '⌘K' : 'Ctrl K'
-    const t = window.setTimeout(
-      () =>
-        notify(`Tip: start typing anywhere to search, or press ${key} for every command.`, {
-          action: { label: 'Got it', run: () => savePref('palUsed', true) }
-        }),
-      1200
-    )
+    if (loadPref('tourDone', false)) return
+    const t = window.setTimeout(() => setTourOpen(true), 700)
     return () => window.clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const endTour = useCallback(() => {
+    setTourOpen(false)
+    savePref('tourDone', true)
   }, [])
 
   /* ---------- gestures: pinch / Ctrl+scroll zoom ---------- */
@@ -622,6 +617,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched, o
       { label: dark ? 'Switch to light mode' : 'Switch to dark mode', hint: 'Appearance', icon: dark ? 'sun' : 'moon', run: onToggleTheme },
       { label: 'Rescan library folder', hint: vault.name, icon: 'rescan', run: () => void api().library.rescan() },
       { label: 'Open another library…', hint: 'Choose a folder', icon: 'folder', run: () => void switchTo(() => api().vaults.pickAndOpen()) },
+      { label: 'Show the tour', hint: 'What Lib can do', icon: 'details', run: () => setTourOpen(true) },
       { label: 'Close library', hint: 'Back to the library list', icon: 'close', run: () => void api().vaults.close().then(onClosed) }
     ]
   }, [inbox, issueBooks.length, sort, group, order, picked, dark, vault.name, pickAndImport, withFlip, setZoom, exportBooks, onToggleTheme, switchTo, onClosed])
@@ -999,6 +995,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched, o
       </footer>
 
       {palOpen && <Palette initialQuery={palSeed} commands={commands} books={books} onOpenBook={(id) => (openId ? setOpenId(id) : openDetails(id))} onClose={() => setPalOpen(false)} />}
+      {tourOpen && <Tour onDone={endTour} />}
       {dragging && <div className="dropzone">Drop to add to {folder || vault.name}</div>}
     </div>
   )
