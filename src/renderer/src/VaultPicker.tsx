@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { LibrarySnapshot, VaultInfo } from '@shared/types'
 import { api } from './lib'
 import { Icon } from './icons'
+import { Logo } from './Logo'
 import { useDismiss } from './useDismiss'
 import { WindowButtons } from './WindowButtons'
 
@@ -116,7 +117,7 @@ export function VaultPicker({ onOpened, currentPath, onClose }: Props) {
             </button>
           )}
           <div className="vp-brand">
-            <span className="vp-logo"><Icon name="library" size={30} /></span>
+            <span className="vp-logo"><Logo /></span>
             <h1>Lib</h1>
           </div>
 

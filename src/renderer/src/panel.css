@@ -705,7 +705,9 @@ body[data-popovers] .titlebar { -webkit-app-region: no-drag; }
 .vp-back { position: absolute; top: 12px; left: 16px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 7px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; }
 .vp-back:hover { background: var(--btn); color: var(--ink); }
 .vp-brand { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 28px; }
-.vp-logo { width: 54px; height: 54px; display: inline-flex; align-items: center; justify-content: center; border-radius: 15px; background: var(--chip); border: 1px solid var(--line); color: var(--ink); }
+.vp-logo { display: inline-flex; margin-bottom: 6px; }
+.t-dark .vp-logo { color: #ece6dc; }
+.t-light .vp-logo { color: #24211e; }
 .vp-brand h1 { margin: 0; font-family: 'Newsreader Variable', serif; font-weight: 400; font-size: 28px; }
 .vp-rows { display: flex; flex-direction: column; }
 .vp-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 15px 0; border-top: 1px solid var(--line); }

@@ -267,6 +267,7 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     title: 'Lib',
+    icon: path.join(__dirname, '../../resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 8 } } : {}),
