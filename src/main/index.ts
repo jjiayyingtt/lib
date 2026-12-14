@@ -62,7 +62,7 @@ async function openVault(dir: string): Promise<LibrarySnapshot> {
 
 function registerIpc(): void {
   ipcMain.on('window:setTheme', (_e, dark: boolean) => {
-    win?.setBackgroundColor(dark ? '#24211E' : '#ECE6DC')
+    win?.setBackgroundColor(dark ? '#222224' : '#E9E9EB')
   })
   ipcMain.on('window:minimize', () => win?.minimize())
   ipcMain.on('window:toggleMaximize', () => {
@@ -190,7 +190,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 8 } } : {}),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#24211E' : '#ECE6DC',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#222224' : '#E9E9EB',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,

@@ -24,10 +24,12 @@ interface Props<T extends string> {
   /** Small text-style trigger (for the status bar). */
   compact?: boolean
   placement?: 'down' | 'up'
+  /** Keep the heading for screen readers only. */
+  hideHeading?: boolean
 }
 
 /** A themed replacement for <select>: a pill button that opens a small panel of choices. */
-export function Dropdown<T extends string>({ name, heading, value, options, onChange, display, align = 'left', compact = false, placement = 'down' }: Props<T>) {
+export function Dropdown<T extends string>({ name, heading, value, options, onChange, display, align = 'left', compact = false, placement = 'down', hideHeading = false }: Props<T>) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const root = useRef<HTMLDivElement>(null)
@@ -92,7 +94,7 @@ export function Dropdown<T extends string>({ name, heading, value, options, onCh
             }
           }}
         >
-          <div className="dd-head">{heading}</div>
+          {!hideHeading && <div className="dd-head">{heading}</div>}
           <div className="dd-list">
             {options.map((o, i) => (
               <button

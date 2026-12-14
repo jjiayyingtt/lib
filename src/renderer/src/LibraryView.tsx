@@ -51,6 +51,9 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [palOpen, setPalOpen] = useState(false)
   const [palSeed, setPalSeed] = useState('')
+  useEffect(() => {
+    if (palOpen) savePref('palUsed', true)
+  }, [palOpen])
   const [toasts, setToasts] = useState<Toast[]>([])
   const [progress, setProgress] = useState<ScanProgress | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -374,9 +377,19 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   }, [sections, zoom])
 
   useEffect(() => {
-    if (loadPref('hintSeen', false)) return
-    savePref('hintSeen', true)
-    const t = window.setTimeout(() => notify('Tip: start typing anywhere to search. Press Ctrl O or drop files to add books.', { action: { label: 'Got it', run: () => {} } }), 1200)
+    // Keep reminding (up to 5 launches) until the palette has actually been used, or the tip is dismissed.
+    if (loadPref('palUsed', false)) return
+    const shown = loadPref('hintCount', 0)
+    if (shown >= 5) return
+    savePref('hintCount', shown + 1)
+    const key = api().platform === 'mac' ? '⌘K' : 'Ctrl K'
+    const t = window.setTimeout(
+      () =>
+        notify(`Tip: start typing anywhere to search, or press ${key} for every command.`, {
+          action: { label: 'Got it', run: () => savePref('palUsed', true) }
+        }),
+      1200
+    )
     return () => window.clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -711,6 +724,19 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
             )}
           </div>
         <span className="tb-spacer" />
+        <button
+          type="button"
+          className="tb-cmd"
+          onClick={() => {
+            setPalSeed('')
+            setPalOpen(true)
+          }}
+          title="Command palette · search books and run commands"
+          aria-label="Open command palette"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+          <kbd>{api().platform === 'mac' ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
         <WindowButtons />
       </div>
       <div className="workspace">
@@ -739,7 +765,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
             <nav className="crumbs" aria-label="Location">
               {(['', ...(folder ? folder.split('/').map((_, i, all) => all.slice(0, i + 1).join('/')) : [])] as string[]).map((path, i) => {
                 const last = path === folder && !inbox
-                const label = path ? path.split('/').pop() : vault.name
+                const label = path ? path.split('/').pop() : 'Root'
                 return (
                   <span key={path || '__root'} className="crumb">
                     {i > 0 && <Icon name="chevronRight" size={12} />}
@@ -760,7 +786,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
                           count={countIn}
                           value={folder}
                           startAt={path}
-                          libraryName={vault.name}
+                          libraryName="Root"
                           onPick={goFolder}
                           trigger={(open, toggle) => (
                             <button type="button" className={'crumb-more' + (open ? ' open' : '')} aria-label={`Folders in ${label}`} title={`Folders in ${label}`} aria-expanded={open} onClick={toggle}>
@@ -924,32 +950,12 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
           <span className="sb-stats" role="status">{stats}</span>
         </div>
         <div className="sb-right">
-                {folderKids.size > 0 && (
-                  <FolderMenu
-                    className="compact"
-                    placement="up"
-                    align="right"
-                    folders={allFolderPaths}
-                    count={countIn}
-                    value={folder}
-                    libraryName={vault.name}
-                    onPick={goFolder}
-                    trigger={(open, toggle) => (
-                      <div className="dd compact">
-                        <button type="button" className={'dd-btn' + (open ? ' open' : '')} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
-                          <span className="dd-name">Folder</span>
-                          <span className="dd-value">{folder ? folder.split('/').pop() : 'All'}</span>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-                        </button>
-                      </div>
-                    )}
-                  />
-                )}
                 <Dropdown<SortKey>
                   compact
                   placement="up"
                   align="right"
                   name="Sort"
+                    hideHeading
                   heading="Sort books by"
                   value={sort}
                   options={[
@@ -964,6 +970,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
                   compact
                   placement="up"
                   name="Group"
+                    hideHeading
                   heading="Group books"
                   value={group}
                   align="right"
