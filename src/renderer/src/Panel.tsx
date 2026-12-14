@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom'
 import { useDismiss } from './useDismiss'
 import { useLast, usePresence } from './usePresence'
 import type { Book, BookEdits } from '@shared/types'
+import { Icon } from './icons'
 import { Cover } from './Cover'
 import { api, coverStyleFor, drawCoverPng, formatSize, joinAuthors, renderPdfPage, splitAuthors, TRASH_NAME } from './lib'
 
 export const PANEL_MIN = 320
-export const PANEL_MAX = 720
+export const PANEL_MAX = 520
 export const clampPanel = (w: number): number =>
   Math.round(Math.max(PANEL_MIN, Math.min(PANEL_MAX, w, window.innerWidth - 460)))
 
@@ -131,6 +132,8 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
   const menuPresence = usePresence(menu)
   const [more, setMore] = useState(false)
   const [tagDraft, setTagDraft] = useState('')
+  const [tagEditing, setTagEditing] = useState(false)
+  const [tagSug, setTagSug] = useState(-1)
   const [pageDraft, setPageDraft] = useState<string | null>(null)
   const [editSeries, setEditSeries] = useState(false)
   const [seriesDraft, setSeriesDraft] = useState({ name: book.series ?? '', num: book.seriesIndex !== undefined ? String(book.seriesIndex) : '' })
@@ -179,6 +182,17 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
   }, [gapPick])
   const [focusAuthor, setFocusAuthor] = useState(0)
   const [focusTitle, setFocusTitle] = useState(0)
+  // Hero cover that collapses into a sticky mini header as the panel scrolls.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [compact, setCompact] = useState(false)
+  const [sug, setSug] = useState<{ open: boolean; i: number }>({ open: false, i: -1 })
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    el.scrollTop = 0
+    el.style.setProperty('--p', '0')
+    setCompact(false)
+  }, [book.id])
   const [descLong, setDescLong] = useState(false)
   const descRef = useRef<HTMLDivElement>(null)
 
@@ -241,6 +255,10 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
     const num = numRaw === '' ? null : Number(numRaw)
     const patch: BookEdits = {}
     if (name !== (book.series ?? '')) patch.series = name
+    if (!name) {
+      if (book.series || book.seriesIndex !== undefined) void save({ series: '', seriesIndex: null })
+      return
+    }
     if (num === null || !Number.isNaN(num)) {
       if ((num ?? undefined) !== book.seriesIndex) patch.seriesIndex = num
     }
@@ -353,11 +371,36 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
     }
   }, [slotMenu])
 
-  const addTag = (): void => {
-    const t = tagDraft.trim()
+  const addTags = (values: string[]): void => {
     setTagDraft('')
-    if (t && !book.tags.some((x) => x.toLowerCase() === t.toLowerCase())) void save({ tags: [...book.tags, t] })
+    setTagSug(-1)
+    const next = [...book.tags]
+    for (const v of values) {
+      const t = v.trim()
+      if (t && !next.some((x) => x.toLowerCase() === t.toLowerCase())) next.push(t)
+    }
+    if (next.length !== book.tags.length) void save({ tags: next })
   }
+  const addTag = (value = tagDraft): void => addTags([value])
+  // Tags already used in this library (with counts), for suggestions.
+  const tagCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const b of books) for (const t of b.tags) m.set(t, (m.get(t) ?? 0) + 1)
+    return m
+  }, [books])
+  const tagQuery = tagDraft.trim().toLowerCase()
+  const tagSuggestions = [...tagCounts.entries()]
+    .filter(([t]) => !book.tags.some((x) => x.toLowerCase() === t.toLowerCase()) && (!tagQuery || t.toLowerCase().includes(tagQuery)))
+    .sort(([a, ca], [b, cb]) => {
+      const as = a.toLowerCase().startsWith(tagQuery) ? 0 : 1
+      const bs = b.toLowerCase().startsWith(tagQuery) ? 0 : 1
+      return as - bs || cb - ca || a.localeCompare(b)
+    })
+    .slice(0, 6)
+  useEffect(() => {
+    setTagEditing(false)
+    setTagDraft('')
+  }, [book.id])
 
   /* Series strip: other books in the same series, with gaps for numbers you don't have. */
   const strip = useMemo(() => {
@@ -381,10 +424,150 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
 
   const { palette } = coverStyleFor(book)
   const issues = new Set(book.issues)
-  const facts = [book.format.toUpperCase(), book.pages ? `${book.pages.toLocaleString()} pages` : null, formatSize(book.size), `Added ${new Date(book.addedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`]
-    .filter(Boolean)
-    .join('  ·  ')
-  const extra = [book.publisher, book.date?.slice(0, 4), book.language?.toUpperCase(), book.isbn ? `ISBN ${book.isbn}` : null].filter(Boolean).join('  ·  ')
+  const languageName = (code?: string): string | undefined => {
+    if (!code) return undefined
+    try {
+      return new Intl.DisplayNames(undefined, { type: 'language' }).of(code) ?? code
+    } catch {
+      return code
+    }
+  }
+  const facts: [string, string | undefined, boolean?][] = [
+    ['Format', book.format.toUpperCase()],
+    ['Pages', book.pages ? book.pages.toLocaleString() : undefined],
+    ['Size', formatSize(book.size)],
+    ['Added', new Date(book.addedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })],
+    ['Published', book.date?.slice(0, 4)],
+    ['Language', languageName(book.language)],
+    ['Folder', book.folder ? book.folder.split('/').join(' › ') : undefined, true],
+    ['Publisher', book.publisher, true],
+    ['ISBN', book.isbn, true]
+  ]
+
+  const fixes: { key: string; label: string; action: string; run: () => void }[] = []
+  if (issues.has('No cover')) fixes.push({ key: 'cover', label: 'No cover', action: book.format === 'epub' ? 'Generate' : 'Choose image', run: () => void (book.format === 'epub' ? generateCover() : chooseCover()) })
+  if (issues.has('No author')) fixes.push({ key: 'author', label: 'No author', action: 'Add', run: () => setFocusAuthor((n) => n + 1) })
+  if (issues.has('Title from file name')) fixes.push({ key: 'title', label: 'Title guessed from the file name', action: 'Edit', run: () => setFocusTitle((n) => n + 1) })
+  if (issues.has('No series number')) fixes.push({ key: 'num', label: 'No number in series', action: 'Add', run: startSeriesEdit })
+  if (issues.has('Duplicate file')) fixes.push({ key: 'dup', label: 'Same file appears twice', action: 'Show', run: () => void api().books.showInFolder(book.id) })
+
+  // Existing series, with how many books each has and the highest number used.
+  const seriesInfo = new Map<string, { count: number; max: number }>()
+  for (const b of books) {
+    if (!b.series) continue
+    const info = seriesInfo.get(b.series) ?? { count: 0, max: 0 }
+    info.count++
+    if (b.seriesIndex !== undefined && b.seriesIndex > info.max) info.max = b.seriesIndex
+    seriesInfo.set(b.series, info)
+  }
+  const sugQuery = seriesDraft.name.trim().toLowerCase()
+  const suggestions = [...seriesInfo.entries()]
+    .filter(([n]) => n.toLowerCase() !== sugQuery && (!sugQuery || n.toLowerCase().includes(sugQuery)))
+    .sort(([a], [b]) => {
+      const as = a.toLowerCase().startsWith(sugQuery) ? 0 : 1
+      const bs = b.toLowerCase().startsWith(sugQuery) ? 0 : 1
+      return as - bs || a.localeCompare(b)
+    })
+    .slice(0, 8)
+  const isNewSeries = !!sugQuery && ![...seriesInfo.keys()].some((n) => n.toLowerCase() === sugQuery)
+  const pickSeries = (name: string): void => {
+    const info = seriesInfo.get(name)
+    const ownIndex = book.series === name ? book.seriesIndex : undefined
+    setSeriesDraft({ name, num: seriesDraft.num || (ownIndex !== undefined ? String(ownIndex) : String((info?.max ?? 0) + 1)) })
+    setSug({ open: false, i: -1 })
+  }
+  const seriesKeys = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Enter') saveSeries()
+    if (e.key === 'Escape') {
+      e.stopPropagation()
+      setEditSeries(false)
+    }
+  }
+  const nameKeys = (e: React.KeyboardEvent): void => {
+    const list = sug.open ? suggestions : []
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setSug((x) => ({ open: true, i: Math.min(suggestions.length - 1, x.open ? x.i + 1 : 0) }))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setSug((x) => ({ open: true, i: Math.max(-1, x.i - 1) }))
+    } else if (e.key === 'Enter' && list.length && sug.i >= 0) {
+      e.preventDefault()
+      pickSeries(list[sug.i][0])
+    } else if (e.key === 'Escape' && sug.open) {
+      e.stopPropagation()
+      setSug({ open: false, i: -1 })
+    } else seriesKeys(e)
+  }
+  const seriesForm = (
+    <div className="seriesedit2">
+      <div className="se-fields">
+        <div className="se-name">
+          <label htmlFor="se-name-input">Series</label>
+          <input
+            id="se-name-input"
+            role="combobox"
+            aria-expanded={sug.open && (suggestions.length > 0 || isNewSeries)}
+            aria-controls="se-sug"
+            aria-autocomplete="list"
+            autoComplete="off"
+            placeholder="Type or pick a series"
+            value={seriesDraft.name}
+            autoFocus
+            onFocus={() => setSug({ open: true, i: -1 })}
+            onBlur={() => setTimeout(() => setSug({ open: false, i: -1 }), 120)}
+            onChange={(e) => {
+              setSeriesDraft({ ...seriesDraft, name: e.target.value })
+              setSug({ open: true, i: -1 })
+            }}
+            onKeyDown={nameKeys}
+          />
+          {sug.open && (suggestions.length > 0 || isNewSeries) && (
+            <div className="se-sug" id="se-sug" role="listbox">
+              {suggestions.map(([name, info], i) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === sug.i}
+                  key={name}
+                  className={'se-sug-opt' + (i === sug.i ? ' on' : '')}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setSug({ open: true, i })}
+                  onClick={() => pickSeries(name)}
+                >
+                  <span className="se-sug-name">{name}</span>
+                  <span className="se-sug-meta">
+                    {info.count} {info.count === 1 ? 'book' : 'books'}
+                    {book.series !== name ? ` · next #${info.max + 1}` : ''}
+                  </span>
+                </button>
+              ))}
+              {isNewSeries && (
+                <div className="se-sug-new">
+                  <Icon name="add" size={13} />
+                  New series “{seriesDraft.name.trim()}”
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <label className="se-num">
+          <span>Book #</span>
+          <input placeholder="1" inputMode="decimal" value={seriesDraft.num} onChange={(e) => setSeriesDraft({ ...seriesDraft, num: e.target.value })} onKeyDown={seriesKeys} />
+        </label>
+      </div>
+      <div className="se-actions">
+        {book.series && (
+          <button type="button" className="se-remove" onClick={() => { setEditSeries(false); void save({ series: '', seriesIndex: null }) }}>
+            Remove from series
+          </button>
+        )}
+        <span className="se-spacer" />
+        <button type="button" className="ghost se-btn" onClick={() => setEditSeries(false)}>Cancel</button>
+        <button type="button" className="primary se-btn" onClick={saveSeries}>Save</button>
+      </div>
+    </div>
+  )
 
   return (
     <aside className="panel2" aria-label="Book details" style={{ width }}>
@@ -432,7 +615,35 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
         }}
       />
       <div className="p2">
-        <div className="p2-scroll">
+        <div
+          className="p2-scroll"
+          ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            el.style.setProperty('--p', Math.min(1, el.scrollTop / 240).toFixed(3))
+            setCompact(el.scrollTop > 250)
+          }}
+        >
+          <div className={'p2-mini' + (compact ? ' on' : '')} aria-hidden={!compact}>
+            <button
+              type="button"
+              className="p2-mini-main"
+              tabIndex={compact ? 0 : -1}
+              title="Back to top"
+              onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+            >
+              <span className="p2-mini-cover">
+                <Cover book={book} />
+              </span>
+              <span className="p2-mini-text">
+                <span className="p2-mini-title">{book.title}</span>
+                <span className="p2-mini-author">{joinAuthors(book.authors) || 'No author'}</span>
+              </span>
+            </button>
+            <button type="button" className="p2-mini-close" tabIndex={compact ? 0 : -1} onClick={onClose} aria-label="Close details">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
           <div className="hero">
             <div className="hero-wash" aria-hidden="true" key={'wash' + book.id}>
               {book.coverUrl ? (
@@ -506,32 +717,26 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
           </div>
 
           <div className="p2-body" key={book.id}>
-            {editSeries ? (
-              <div className="seriesedit">
-                <input aria-label="Series" placeholder="Series name" value={seriesDraft.name} autoFocus onChange={(e) => setSeriesDraft({ ...seriesDraft, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') saveSeries(); if (e.key === 'Escape') { e.stopPropagation(); setEditSeries(false) } }} />
-                <input aria-label="Number in series" placeholder="#" inputMode="decimal" value={seriesDraft.num} style={{ width: 56 }} onChange={(e) => setSeriesDraft({ ...seriesDraft, num: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') saveSeries(); if (e.key === 'Escape') { e.stopPropagation(); setEditSeries(false) } }} />
-                <button type="button" className="small-btn" onClick={saveSeries}>Save</button>
-              </div>
-            ) : (
-              <div className="kicker2">
-                {book.series ? (
-                  <button type="button" className="ed" onClick={startSeriesEdit} title="Click to edit series">
-                    {book.series}
-                    {book.seriesIndex !== undefined ? ` · Book ${book.seriesIndex}` : ''}
-                  </button>
-                ) : (
-                  <span>{book.folder || 'Library'}</span>
-                )}
-                {issues.has('No series number') && (
-                  <button type="button" className="amberpill" onClick={startSeriesEdit}>+ Add number</button>
-                )}
+            {fixes.length > 0 && (
+              <div className="p2-fix" role="note">
+                <span className="p2-fix-head">To fix</span>
+                <div className="p2-fix-items">
+                  {fixes.map((f) => (
+                    <button type="button" key={f.key} className="p2-fix-item" disabled={busy} onClick={f.run}>
+                      <span className="p2-fix-label">{f.label}</span>
+                      <span className="p2-fix-act">{f.action}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
-
+            {book.edited && (
+              <span className="p2-chip" title="Saved in this library. The book file is unchanged.">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                Edited
+              </span>
+            )}
             <Editable className="p2-title" marquee label="Title" value={book.title} onSave={(v) => void save({ title: v })} startEditing={focusTitle} />
-            {issues.has('Title from file name') && (
-              <button type="button" className="amberline" onClick={() => setFocusTitle((n) => n + 1)}>Guessed from the file name. Click the title to fix it.</button>
-            )}
             <Editable
               className="p2-author"
               label="Authors"
@@ -543,13 +748,157 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
               empty={<button type="button" className="amberpill" onClick={() => setFocusAuthor((n) => n + 1)}>+ Add author</button>}
             />
 
+            <section className="p2-sec p2-about">
+            <div className="desc">
+              {book.description ? (
+                <>
+                  <div ref={descRef}>
+                    <Editable className={'p2-desc' + (more ? ' open' : '')} label="Description" value={book.description} multiline allowEmpty onSave={(v) => void save({ description: v })} />
+                  </div>
+                  {(descLong || more) && (
+                    <button type="button" className="linkbtn" onClick={() => setMore(!more)}>{more ? 'Show less' : 'Read more'}</button>
+                  )}
+                </>
+              ) : (
+                <Editable className="p2-desc" label="Description" value="" placeholder="Add a description…" multiline allowEmpty onSave={(v) => void save({ description: v })} />
+              )}
+            </div>
+
+            <div className={'tags2' + (book.tags.length ? '' : ' none')}>
+              {book.tags.map((t) => (
+                <span className="tag2" key={t}>
+                  <span className="tag2-text">{t}</span>
+                  <button type="button" aria-label={`Remove tag ${t}`} title="Remove tag" onClick={() => void save({ tags: book.tags.filter((x) => x !== t) })}>
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                  </button>
+                </span>
+              ))}
+              {tagEditing ? (
+                <span className="tagedit">
+                  <input
+                    className="tagadd"
+                    autoFocus
+                    placeholder={book.tags.length ? 'Add tag' : 'e.g. fiction, to-read'}
+                    aria-label="Add a tag"
+                    role="combobox"
+                    aria-expanded={tagSuggestions.length > 0}
+                    aria-autocomplete="list"
+                    value={tagDraft}
+                    size={Math.max(8, tagDraft.length + 1)}
+                    onChange={(e) => {
+                      // Typing a comma adds what came before it.
+                      const v = e.target.value
+                      if (v.includes(',')) {
+                        const parts = v.split(',')
+                        addTags(parts.slice(0, -1))
+                        setTagDraft(parts[parts.length - 1])
+                      } else {
+                        setTagDraft(v)
+                        setTagSug(-1)
+                      }
+                    }}
+                    onBlur={() => {
+                      addTag()
+                      setTagEditing(false)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowDown' && tagSuggestions.length) {
+                        e.preventDefault()
+                        setTagSug((i) => Math.min(tagSuggestions.length - 1, i + 1))
+                      } else if (e.key === 'ArrowUp' && tagSuggestions.length) {
+                        e.preventDefault()
+                        setTagSug((i) => Math.max(-1, i - 1))
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault()
+                        if (tagSug >= 0 && tagSuggestions[tagSug]) addTag(tagSuggestions[tagSug][0])
+                        else if (tagDraft.trim()) addTag()
+                        else setTagEditing(false)
+                      } else if (e.key === 'Backspace' && !tagDraft && book.tags.length) {
+                        void save({ tags: book.tags.slice(0, -1) })
+                      } else if (e.key === 'Escape') {
+                        e.stopPropagation()
+                        setTagDraft('')
+                        setTagEditing(false)
+                      }
+                    }}
+                  />
+                  {tagSuggestions.length > 0 && (
+                    <span className="tag-sug" role="listbox">
+                      {tagSuggestions.map(([t, n], i) => (
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={i === tagSug}
+                          key={t}
+                          className={'tag-sug-opt' + (i === tagSug ? ' on' : '')}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onMouseEnter={() => setTagSug(i)}
+                          onClick={() => addTag(t)}
+                        >
+                          <span>{t}</span>
+                          <span className="tag-sug-n">{n}</span>
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <button type="button" className="addpill" onClick={() => setTagEditing(true)}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                  {book.tags.length ? 'Tag' : 'Add tags'}
+                </button>
+              )}
+              {!book.series && !editSeries && !tagEditing && (
+                <button type="button" className="addpill" onClick={startSeriesEdit}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                  Series
+                </button>
+              )}
+            </div>
+            </section>
+
+            {!book.series && editSeries && <div className="strip-edit">{seriesForm}</div>}
+
             {strip && (
               <section className="strip" ref={stripRef} aria-label="Books in this series">
-                <div className="strip-head">
-                  <span>In this series</span>
-                  <span>{strip.gaps ? `${strip.gaps} missing` : `${strip.owned} books`}</span>
-                </div>
-                <div className="strip-row">
+                {editSeries ? (
+                  <div className="strip-edit">{seriesForm}</div>
+                ) : (
+                  <div className="strip-head">
+                    <button type="button" className="ed strip-name" onClick={startSeriesEdit} title={`${book.series} · click to edit series`}>
+                      <span className="sn-name">{book.series}</span>
+                      {book.seriesIndex !== undefined && <span className="sn-num">· Book {book.seriesIndex}</span>}
+                    </button>
+                    {issues.has('No series number') ? (
+                      <button type="button" className="amberpill" onClick={startSeriesEdit}>+ Add number</button>
+                    ) : strip.gaps ? (
+                      <span>{strip.gaps} missing</span>
+                    ) : null}
+                  </div>
+                )}
+                <div
+                  className="strip-row"
+                  ref={(el) => {
+                    // Bring the current book into view when the strip first appears.
+                    if (el && el.dataset.for !== book.id) {
+                      el.dataset.for = book.id
+                      el.querySelector<HTMLElement>('.mini.cur')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+                    }
+                  }}
+                  onWheel={(e) => {
+                    // Let a normal mouse wheel scroll the strip sideways.
+                    const el = e.currentTarget
+                    if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                      const before = el.scrollLeft
+                      el.scrollLeft += e.deltaY
+                      if (el.scrollLeft !== before) e.stopPropagation()
+                    }
+                  }}
+                  onScroll={() => {
+                    setSlotMenu(null)
+                    setGapPick(null)
+                  }}
+                >
                   {strip.slots.map((s, i) =>
                     s.kind === 'book' ? (
                       <div className="minibox" key={s.book.id + i}>
@@ -618,7 +967,10 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                     } as React.CSSProperties}
                   >
                     <div className="gappick-head">
-                      <span>{replaceId ? `Replace book ${shownGapPick} of ${book.series}` : `Book ${shownGapPick} of ${book.series}`}</span>
+                      <span className="gp-title" title={book.series}>
+                        <span className="sn-num">{replaceId ? `Replace book ${shownGapPick} of` : `Book ${shownGapPick} of`}</span>
+                        <span className="sn-name">{book.series}</span>
+                      </span>
                       <button type="button" className="linkbtn" onClick={() => { setGapPick(null); setReplaceId(null) }}>Cancel</button>
                     </div>
                     <input
@@ -689,48 +1041,17 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
               (document.querySelector('.app') as HTMLElement) ?? document.body
             )}
 
-            <div className="desc">
-              {book.description ? (
-                <>
-                  <div ref={descRef}>
-                    <Editable className={'p2-desc' + (more ? ' open' : '')} label="Description" value={book.description} multiline allowEmpty onSave={(v) => void save({ description: v })} />
-                  </div>
-                  {(descLong || more) && (
-                    <button type="button" className="linkbtn" onClick={() => setMore(!more)}>{more ? 'Show less' : 'Read more'}</button>
-                  )}
-                </>
-              ) : (
-                <Editable className="p2-desc" label="Description" value="" placeholder="Add a description…" multiline allowEmpty onSave={(v) => void save({ description: v })} />
-              )}
-            </div>
-
-            <div className="tags2">
-              {book.tags.map((t) => (
-                <span className="tag2" key={t}>
-                  {t}
-                  <button type="button" aria-label={`Remove tag ${t}`} onClick={() => void save({ tags: book.tags.filter((x) => x !== t) })}>×</button>
-                </span>
-              ))}
-              <input
-                className="tagadd"
-                placeholder="+ tag"
-                aria-label="Add a tag"
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                onBlur={addTag}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ',') {
-                    e.preventDefault()
-                    addTag()
-                  }
-                  if (e.key === 'Escape') e.stopPropagation()
-                }}
-              />
-            </div>
-
-            <div className="facts2">
-              <div className="label">{facts}</div>
-              {extra && <div className="label" style={{ marginTop: 6 }}>{extra}</div>}
+            <section className="facts2 p2-sec" aria-label="Details">
+              <dl className="factgrid">
+                {facts
+                  .filter(([, v]) => v)
+                  .map(([k, v, wide]) => (
+                    <div key={k} className={wide ? 'wide' : undefined}>
+                      <dt>{k}</dt>
+                      <dd title={v}>{v}</dd>
+                    </div>
+                  ))}
+              </dl>
               <div className="pathrow">
                 <span title={book.path}>{book.path}</span>
                 <button
@@ -741,11 +1062,15 @@ export function Panel({ width, onResize, book, books, inboxMode, onClose, onNext
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
                 </button>
               </div>
-              {issues.has('Duplicate file') && (
-                <button type="button" className="amberline" onClick={() => void api().books.showInFolder(book.id)}>The same file is in this library more than once. Show it</button>
-              )}
-              {book.edited && <div className="hint" style={{ marginTop: 10 }}>Edited · saved in this library, the book file is unchanged</div>}
-            </div>
+            </section>
+            {book.edited && (
+              <div className="p2-note p2-note-end" role="status">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
+                <span>
+                  <strong>Edited</strong> · saved in this library. The book file is unchanged.
+                </span>
+              </div>
+            )}
           </div>
         </div>
 

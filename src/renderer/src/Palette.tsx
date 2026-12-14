@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Book } from '@shared/types'
+import { Icon, type IconName } from './icons'
 
 export interface Command {
   label: string
   hint?: string
+  icon?: IconName
   run(): void
 }
 
@@ -25,6 +27,7 @@ export function Palette({ initialQuery = '', commands, books, onOpenBook, onClos
     const query = q.trim().toLowerCase()
     const cmds = (query ? commands.filter((c) => c.label.toLowerCase().includes(query)) : commands).map((c) => ({
       kind: 'Action',
+      icon: c.icon,
       label: c.label,
       hint: c.hint ?? '',
       run: c.run
@@ -33,7 +36,7 @@ export function Palette({ initialQuery = '', commands, books, onOpenBook, onClos
       ? books
           .filter((b) => (b.title + ' ' + b.authors.join(' ') + ' ' + b.tags.join(' ') + ' ' + (b.series ?? '')).toLowerCase().includes(query))
           .slice(0, 8)
-          .map((b) => ({ kind: 'Book', label: b.title, hint: b.authors[0] ?? '', run: () => onOpenBook(b.id) }))
+          .map((b) => ({ kind: 'Book', icon: undefined as IconName | undefined, label: b.title, hint: b.authors[0] ?? '', run: () => onOpenBook(b.id) }))
       : []
     return [...hits, ...cmds].slice(0, 14)
   }, [q, commands, books, onOpenBook])
@@ -81,7 +84,7 @@ export function Palette({ initialQuery = '', commands, books, onOpenBook, onClos
         <div className="list" role="listbox">
           {items.map((it, i) => (
             <button type="button" key={it.kind + it.label + i} className={'item' + (i === idx ? ' on' : '')} onMouseEnter={() => setIdx(i)} onClick={() => pick(i)}>
-              <span className="kind">{it.kind}</span>
+              {it.kind === 'Book' ? <span className="kind">Book</span> : <span className="kind pico">{it.icon && <Icon name={it.icon} />}</span>}
               <span className="label">{it.label}</span>
               <span className="hintx">{it.hint}</span>
             </button>

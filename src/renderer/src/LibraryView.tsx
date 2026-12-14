@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { Book, LibrarySnapshot, ScanProgress } from '@shared/types'
 import { Cover } from './Cover'
 import { Dropdown } from './Dropdown'
+import { Icon } from './icons'
+import { FolderMenu, folderTree } from './FolderMenu'
 import { WindowButtons } from './WindowButtons'
 import { useDismiss } from './useDismiss'
 import { useLast, usePresence } from './usePresence'
@@ -36,6 +38,9 @@ let toastSeq = 0
 
 export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }: Props) {
   const { books, folders, vault } = snap
+  const allFolderPaths = useMemo(() => [...folders, ...books.map((b) => b.folder)], [folders, books])
+  const folderKids = useMemo(() => folderTree(allFolderPaths).children, [allFolderPaths])
+  const countIn = useCallback((f: string) => (f ? books.filter((b) => b.folder === f || b.folder.startsWith(f + '/')).length : books.length), [books])
   const [zoom, setZoomState] = useState<number>(() => loadPref('zoom', 150))
   const [sort, setSort] = useState<SortKey>(() => loadPref('sort', 'author'))
   const [group, setGroup] = useState<GroupKey>(() => loadPref('group', 'none'))
@@ -52,6 +57,10 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const [recent, setRecent] = useState<Set<string>>(new Set())
   const [colourTick, setColourTick] = useState(0)
   const [vaultMenu, setVaultMenu] = useState<{ vaults: { path: string; name: string }[] } | null>(null)
+  const [vaultSub, setVaultSub] = useState(false)
+  useEffect(() => {
+    if (!vaultMenu) setVaultSub(false)
+  }, [vaultMenu])
   const vaultRef = useRef<HTMLDivElement>(null)
   useDismiss(!!vaultMenu, [vaultRef], () => setVaultMenu(null))
   const vaultPresence = usePresence(!!vaultMenu)
@@ -93,6 +102,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     captureRects()
     return fn()
   }, [captureRects])
+  const goFolder = useCallback((f: string) => withFlip(() => { setFolder(f); setInbox(false) }), [withFlip])
 
   const setZoom = useCallback((v: number, at?: { x: number; y: number }) => {
     const next = clampZoom(v)
@@ -580,23 +590,24 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
   const commands: Command[] = useMemo(() => {
     const sorts: SortKey[] = ['author', 'title', 'added', 'colour']
     return [
-      { label: 'Add books…', hint: 'Ctrl O', run: () => void pickAndImport() },
-      { label: inbox ? 'Show the whole library' : 'Show Inbox', hint: `${issueBooks.length} need attention`, run: () => withFlip(() => setInbox(!inbox)) },
-      ...sorts.filter((s) => s !== sort).map((s) => ({ label: `Sort by ${SORT_LABEL[s]}`, hint: 'Sort', run: () => withFlip(() => { setSort(s); savePref('sort', s) }) })),
+      { label: 'Add books…', hint: 'Ctrl O', icon: 'add', run: () => void pickAndImport() },
+      { label: inbox ? 'Show the whole library' : 'Show Inbox', hint: `${issueBooks.length} need attention`, icon: inbox ? 'library' : 'inbox', run: () => withFlip(() => setInbox(!inbox)) },
+      ...sorts.filter((s) => s !== sort).map((s) => ({ label: `Sort by ${SORT_LABEL[s]}`, hint: 'Sort', icon: 'sort' as const, run: () => withFlip(() => { setSort(s); savePref('sort', s) }) })),
       ...(['none', 'az', 'folder'] as GroupKey[]).filter((g) => g !== group).map((g) => ({
         label: g === 'none' ? 'Turn off grouping' : g === 'az' ? 'Group A–Z by author' : 'Group by folder',
         hint: 'Layout',
+        icon: (g === 'none' ? 'ungroup' : 'group') as 'ungroup' | 'group',
         run: () => withFlip(() => { setGroup(g); savePref('group', g) })
       })),
-      { label: 'Zoom to whole library', hint: 'Mosaic', run: () => setZoom(30) },
-      { label: 'Zoom to covers', hint: 'Covers and titles', run: () => setZoom(140) },
-      { label: 'Zoom to details', hint: 'Full captions', run: () => setZoom(210) },
-      { label: 'Select all', hint: 'Ctrl A', run: () => setPicked(new Set(order)) },
-      ...(picked.size ? [{ label: `Save ${picked.size} selected to disk…`, hint: 'With your edits', run: () => void exportBooks([...picked]) }] : []),
-      { label: dark ? 'Switch to light mode' : 'Switch to dark mode', hint: 'Appearance', run: onToggleTheme },
-      { label: 'Rescan library folder', hint: vault.name, run: () => void api().library.rescan() },
-      { label: 'Open another library…', hint: 'Choose a folder', run: () => void switchTo(() => api().vaults.pickAndOpen()) },
-      { label: 'Close library', hint: 'Back to the library list', run: () => void api().vaults.close().then(onClosed) }
+      { label: 'Zoom to whole library', hint: 'Mosaic', icon: 'mosaic', run: () => setZoom(30) },
+      { label: 'Zoom to covers', hint: 'Covers and titles', icon: 'covers', run: () => setZoom(140) },
+      { label: 'Zoom to details', hint: 'Full captions', icon: 'details', run: () => setZoom(210) },
+      { label: 'Select all', hint: 'Ctrl A', icon: 'selectAll', run: () => setPicked(new Set(order)) },
+      ...(picked.size ? [{ label: `Save ${picked.size} selected to disk…`, hint: 'With your edits', icon: 'save' as const, run: () => void exportBooks([...picked]) }] : []),
+      { label: dark ? 'Switch to light mode' : 'Switch to dark mode', hint: 'Appearance', icon: dark ? 'sun' : 'moon', run: onToggleTheme },
+      { label: 'Rescan library folder', hint: vault.name, icon: 'rescan', run: () => void api().library.rescan() },
+      { label: 'Open another library…', hint: 'Choose a folder', icon: 'folder', run: () => void switchTo(() => api().vaults.pickAndOpen()) },
+      { label: 'Close library', hint: 'Back to the library list', icon: 'close', run: () => void api().vaults.close().then(onClosed) }
     ]
   }, [inbox, issueBooks.length, sort, group, order, picked, dark, vault.name, pickAndImport, withFlip, setZoom, exportBooks, onToggleTheme, switchTo, onClosed])
 
@@ -614,7 +625,7 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
     ? `Reading ${progress.done} of ${progress.total} books…`
     : inbox
       ? `${issueBooks.length} need attention`
-      : `${inFolder.length} book${inFolder.length === 1 ? '' : 's'}${folder ? ` in ${folder}` : ''} · ${authorsCount} authors`
+      : `${inFolder.length} book${inFolder.length === 1 ? '' : 's'}${folder ? ` in ${folder.split('/').pop()}` : ''} · ${authorsCount} authors`
 
   return (
     <div
@@ -656,17 +667,46 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
             </button>
             {vaultPresence.mounted && shownVaultMenu && (
               <div className={'menu tb-menu' + (vaultPresence.closing ? ' closing' : '')} role="menu">
-                {shownVaultMenu.vaults.map((v) => (
-                  <button type="button" role="menuitem" key={v.path} onClick={() => (v.path === vault.path ? setVaultMenu(null) : void switchTo(() => api().vaults.open(v.path)))}>
-                    <span>{v.path === vault.path ? '✓ ' : ''}{v.name}</span>
-                    <span className="sub">{v.path}</span>
+                <div className="mi-subwrap" onMouseEnter={() => setVaultSub(true)} onMouseLeave={() => setVaultSub(false)}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="menu"
+                    aria-expanded={vaultSub}
+                    className={vaultSub ? 'on' : ''}
+                    onClick={() => setVaultSub((o) => !o)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowRight') {
+                        e.preventDefault()
+                        setVaultSub(true)
+                      }
+                    }}
+                  >
+                    <span className="mi"><Icon name="switch" />Switch library</span>
+                    <Icon name="chevronRight" size={14} />
                   </button>
-                ))}
+                  {vaultSub && (
+                    <div className="menu tb-submenu" role="menu" onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); setVaultSub(false) } }}>
+                      <div className="menu-head">Your libraries</div>
+                      {shownVaultMenu.vaults.map((v) => (
+                        <button type="button" role="menuitem" key={v.path} onClick={() => (v.path === vault.path ? setVaultMenu(null) : void switchTo(() => api().vaults.open(v.path)))}>
+                          <span className="mi mi-vault">
+                            <Icon name="library" />
+                            <span className="mi-text">
+                              <span className="mi-name">{v.name}{v.path === vault.path && <span className="mi-check"><Icon name="check" size={14} /></span>}</span>
+                              <span className="mi-path" title={v.path}>{v.path}</span>
+                            </span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <hr />
-                <button type="button" role="menuitem" onClick={() => void switchTo(() => api().vaults.pickAndOpen())}>Open another folder…</button>
-                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().library.rescan() }}>Rescan this library</button>
-                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); onToggleTheme() }}>{dark ? 'Switch to light mode' : 'Switch to dark mode'}</button>
-                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().vaults.close().then(onClosed) }}>Close library</button>
+                <button type="button" role="menuitem" onClick={() => void switchTo(() => api().vaults.pickAndOpen())}><span className="mi"><Icon name="folder" />Open another folder…</span></button>
+                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().library.rescan() }}><span className="mi"><Icon name="rescan" />Rescan this library</span></button>
+                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); onToggleTheme() }}><span className="mi"><Icon name={dark ? 'sun' : 'moon'} />{dark ? 'Switch to light mode' : 'Switch to dark mode'}</span></button>
+                <button type="button" role="menuitem" onClick={() => { setVaultMenu(null); void api().vaults.close().then(onClosed) }}><span className="mi"><Icon name="close" />Close library</span></button>
               </div>
             )}
           </div>
@@ -696,6 +736,50 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
           }}
           >
             <h1 className="sr">{inbox ? 'Inbox' : vault.name}</h1>
+            <nav className="crumbs" aria-label="Location">
+              {(['', ...(folder ? folder.split('/').map((_, i, all) => all.slice(0, i + 1).join('/')) : [])] as string[]).map((path, i) => {
+                const last = path === folder && !inbox
+                const label = path ? path.split('/').pop() : vault.name
+                return (
+                  <span key={path || '__root'} className="crumb">
+                    {i > 0 && <Icon name="chevronRight" size={12} />}
+                    <span className="crumb-seg">
+                      <button
+                        type="button"
+                        className={'crumb-btn' + (last ? ' here' : '')}
+                        aria-current={last ? 'location' : undefined}
+                        title={path ? undefined : vault.path}
+                        onClick={() => goFolder(path)}
+                      >
+                        {i === 0 && <Icon name="library" size={14} />}
+                        {label}
+                      </button>
+                      {folderKids.has(path) && (
+                        <FolderMenu
+                          folders={allFolderPaths}
+                          count={countIn}
+                          value={folder}
+                          startAt={path}
+                          libraryName={vault.name}
+                          onPick={goFolder}
+                          trigger={(open, toggle) => (
+                            <button type="button" className={'crumb-more' + (open ? ' open' : '')} aria-label={`Folders in ${label}`} title={`Folders in ${label}`} aria-expanded={open} onClick={toggle}>
+                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                            </button>
+                          )}
+                        />
+                      )}
+                    </span>
+                  </span>
+                )
+              })}
+              {inbox && (
+                <span className="crumb">
+                  <Icon name="chevronRight" size={12} />
+                  <span className="here inbox">Inbox</span>
+                </span>
+              )}
+            </nav>
 
             {inbox && issueBooks.length > 0 && (
               <div className="banner">
@@ -840,25 +924,25 @@ export function LibraryView({ snap, dark, onToggleTheme, onClosed, onSwitched }:
           <span className="sb-stats" role="status">{stats}</span>
         </div>
         <div className="sb-right">
-                {folders.length > 0 && (
-                  <Dropdown
-                    compact
+                {folderKids.size > 0 && (
+                  <FolderMenu
+                    className="compact"
                     placement="up"
                     align="right"
-                    name="Folder"
-                    heading="Show books in"
+                    folders={allFolderPaths}
+                    count={countIn}
                     value={folder}
-                    display={folder ? folder.split('/').pop() : 'All'}
-                    options={[
-                      { value: '', label: 'All folders', count: books.length },
-                      ...folders.map((f) => ({
-                        value: f,
-                        label: f.split('/').pop() || f,
-                        depth: f.split('/').length,
-                        count: books.filter((b) => b.folder === f || b.folder.startsWith(f + '/')).length
-                      }))
-                    ]}
-                    onChange={(v) => withFlip(() => setFolder(v))}
+                    libraryName={vault.name}
+                    onPick={goFolder}
+                    trigger={(open, toggle) => (
+                      <div className="dd compact">
+                        <button type="button" className={'dd-btn' + (open ? ' open' : '')} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+                          <span className="dd-name">Folder</span>
+                          <span className="dd-value">{folder ? folder.split('/').pop() : 'All'}</span>
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                        </button>
+                      </div>
+                    )}
                   />
                 )}
                 <Dropdown<SortKey>
